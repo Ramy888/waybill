@@ -11,24 +11,34 @@ import { LinkCallRun } from "../../vendor/agentic-web/tests/linking/chrome/link_
 import { SITES } from "../src/world.mjs";
 
 const here = import.meta.dirname, MARKER = "sk-waybill-marker-7731";
-async function withDesk(env, down, fn) {
+async function withServers(env, down, fn) {
   const tmp = mkdtempSync(path.join(tmpdir(), "waybill-test-")), reqLog = path.join(tmp, "requests.jsonl");
   const up = Object.keys(SITES).filter(k => !down.includes(k));
   const kids = up.map(k => spawn("node", [path.join(here, "../scripts/serve.mjs"), k], { env: { ...process.env, ...env, WAYBILL_REQUEST_LOG: reqLog }, stdio: "ignore" }));
-  const chrome = new ChromeLauncher(ChromeLauncher.locate(null), 9334, path.join(tmp, "profile"), path.join(tmp, "chrome.log"));
-  let client, run;
   try {
     for (const k of up) for (let i = 0; i < 80; i++) { try { if ((await fetch(SITES[k].origin + "/")).ok) break; } catch {} await CdpClient.sleep(100); }
-    await chrome.start(); client = await CdpClient.connect(9334); run = new LinkCallRun(client, MARKER);
-    await run.open(SITES.desk.origin + "/");
-    for (let i = 0; i < 100 && await run.evaluate("!window.__nsweb?.engine?.onConsent"); i++) await CdpClient.sleep(100);
-    return await fn(run, reqLog);
+    return await fn(reqLog);
   } finally {
-    try { await run?.close(); } catch {} try { client?.close(); } catch {} await chrome.stop().catch(() => {});
     await Promise.all(kids.map(c => new Promise(r => { c.once("exit", r); c.kill(); })));
     rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
 }
+// A fresh Chrome profile on the desk page.
+async function withBrowser(fn) {
+  const tmp = mkdtempSync(path.join(tmpdir(), "waybill-chrome-"));
+  const chrome = new ChromeLauncher(ChromeLauncher.locate(null), 9334, path.join(tmp, "profile"), path.join(tmp, "chrome.log"));
+  let client, run;
+  try {
+    await chrome.start(); client = await CdpClient.connect(9334); run = new LinkCallRun(client, MARKER);
+    await run.open(SITES.desk.origin + "/");
+    for (let i = 0; i < 100 && await run.evaluate("!window.__nsweb?.engine?.onConsent"); i++) await CdpClient.sleep(100);
+    return await fn(run);
+  } finally {
+    try { await run?.close(); } catch {} try { client?.close(); } catch {} await chrome.stop().catch(() => {});
+    rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }
+}
+const withDesk = (env, down, fn) => withServers(env, down, reqLog => withBrowser(run => fn(run, reqLog)));
 // Runs an async page expression and waits for its JSON result.
 async function wait(run, expr, ms = 30e3) {
   await run.evaluate(`window.__t = null; Promise.resolve().then(async () => ${expr}).then(v => { window.__t = JSON.stringify({ v }); }, e => { window.__t = JSON.stringify({ e: String(e) }); }); 1`);
@@ -37,6 +47,17 @@ async function wait(run, expr, ms = 30e3) {
 }
 const gate = run => wait(run, `(window.__nsweb.engine.onConsent = async () => "allow", (await import("/gate.js")).gate("L-4471")).then(r => r.offers)`);
 const by = (offers, host) => offers.find(o => o.from === host);
+// Press Approve, open the warehouse's window from the chat's prompt, and confirm or cancel there.
+async function approve(run, submit) {
+  await run.evaluate(`document.querySelector("#decision .solid").click(); 1`);
+  for (let i = 0; i < 100 && !await run.evaluate("Boolean(document.querySelector('.ns-action-window [data-d=open]'))"); i++) await CdpClient.sleep(100);
+  await run.answerWindowPrompt("open");
+  run.nextWindow();
+  for (let i = 0; i < 100 && !run.windowActed; i++) { await run.driveWindow({ origin: SITES.warehouse.origin, fields: {}, submit }); await CdpClient.sleep(100); }
+  assert.ok(run.windowActed, "the warehouse's window was not driven");
+  return run.windowText;
+}
+const decisionTitle = `document.querySelector("#decision h3")?.textContent`;
 const sleepIn = `new Promise(r => setTimeout(r, 300))`;
 const until = (cond, out) => `(async () => { for (let i = 0; i < 100 && !(${cond}); i++) await ${sleepIn}; return ${out}; })()`;
 
@@ -47,10 +68,12 @@ test("whole desk flow: check, approve, driver, dock; the visitor's AI key never 
     for (let i = 0; i < 100 && await run.evaluate("!window.__nsweb?.engine?.onConsent"); i++) await CdpClient.sleep(100);
     const offers = await gate(run);
     assert.equal(by(offers, "localhost:8181").verdict, "CLEAR"); assert.equal(by(offers, "localhost:8184").verdict, "REFUSED");
-    const signed = await wait(run, `(document.querySelector("#decision .solid").click(), ${until(`document.querySelector("#decision h3")?.textContent !== "Release L-4471 to Prairie Fern Transport LLC?"`, `document.querySelector("#decision h3").textContent`)})`);
-    assert.equal(signed, "Release signed");
+    const windowText = await approve(run, true);
+    assert.match(windowText, /Move unloading slot[\s\S]*12:00[\s\S]*PF-212/);
+    assert.equal(await wait(run, until(`${decisionTitle} === "Release signed"`, decisionTitle)), "Release signed");
+    assert.match(await wait(run, `document.querySelector("#log").innerText`), /Moved L-4471 to the 12:00 slot/);
     const driver = await wait(run, `document.querySelector("#driver").innerText`);
-    assert.match(driver, /PF-212/); assert.match(driver, /[A-Z2-9]{4}-[A-Z2-9]{4}/);
+    assert.match(driver, /PF-212/); assert.match(driver, /Lakeside, 12:00/); assert.match(driver, /[A-Z2-9]{4}-[A-Z2-9]{4}/);
     const tryIt = label => wait(run, `([...document.querySelectorAll("#tries button")].find(b => b.textContent === ${JSON.stringify(label)}).click(), ${until(`document.querySelector("#gate .what")?.textContent.includes(${JSON.stringify(label)})`, `document.querySelector("#gate").innerText`)})`);
     assert.match(await tryIt("Right code, another truck"), /Stop[\s\S]*for truck PF-212, not HF-07/);
     assert.match(await tryIt("Edited by hand"), /Stop[\s\S]*never issued/);
@@ -82,4 +105,29 @@ test("deployed on https, the runtime keeps the key out of cookies", async () => 
     const { canUseByokCookie } = await import("../../vendor/agentic-web/skills/agentify-website/runtime/byok.js");
     assert.equal(canUseByokCookie(), false);
   } finally { delete globalThis.location; }
+});
+
+test("cancelling in the warehouse's window signs nothing", { timeout: 90e3 }, async () => {
+  await withDesk({}, [], async run => {
+    await gate(run);
+    const text = await approve(run, false);
+    assert.match(text, /Move unloading slot/);
+    const log = await wait(run, until(`document.querySelector("#log").innerText.includes("No slot booked")`, `document.querySelector("#log").innerText`));
+    assert.match(log, /No slot booked: The visitor cancelled in the warehouse's window/);
+    assert.notEqual(await wait(run, decisionTitle), "Release signed");
+    assert.match(await wait(run, `document.querySelector("#driver").innerText`), /No release yet/);
+  });
+});
+
+test("the whole story twice in a row, fresh browsers, same servers", { timeout: 150e3 }, async () => {
+  await withServers({}, [], async () => {
+    for (let i = 0; i < 2; i++) await withBrowser(async run => {
+      await gate(run);
+      await approve(run, true);
+      assert.equal(await wait(run, until(`${decisionTitle} === "Release signed"`, decisionTitle)), "Release signed", `run ${i + 1}`);
+      await wait(run, `(show("guard"), 1)`);
+      const opened = await wait(run, `([...document.querySelectorAll("#tries button")][0].click(), ${until(`document.querySelector("#gate .what")`, `document.querySelector("#gate").innerText`)})`);
+      assert.match(opened, /Open the door/, `run ${i + 1}`);
+    });
+  });
 });

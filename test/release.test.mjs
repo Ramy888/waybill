@@ -4,15 +4,20 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { handleDesk, newKeys, open, sign, allowed, memoryStore, RELEASE_HOURS } from "../src/release.mjs";
-import { SITES, REGISTER, DEV_DOMAINS, LOADS } from "../src/world.mjs";
+import { SITES, REGISTER, DEV_DOMAINS, LOADS, WAREHOUSE } from "../src/world.mjs";
+import { siteFor } from "../src/desk/check.js";
+const TRUCK = { "9900001": "HF-88", "9900002": "PF-212" };
 
 const here = import.meta.dirname;
 async function world(env = {}, devDomains = DEV_DOMAINS) {
-  const kids = ["prairie", "harborline", "impostor"].map(k => spawn("node", [path.join(here, "../scripts/serve.mjs"), k], { env: { ...process.env, ...env }, stdio: "ignore" }));
-  for (const k of ["prairie", "harborline", "impostor"]) for (let i = 0; i < 80; i++) { try { await fetch(SITES[k].origin + "/agent-manifest.json"); break; } catch { await new Promise(r => setTimeout(r, 100)); } }
-  const store = memoryStore(), cfg = { deskOrigin: SITES.desk.origin, register: REGISTER, devDomains, loads: LOADS, keys: await newKeys(), store };
-  const call = async (route, body, now) => { const r = await handleDesk(new Request("http://desk/api/" + route, { method: "POST", body: JSON.stringify(body) }), cfg, now); return { status: r.status, ...(await r.json()) }; };
-  return { cfg, store, call, stop: () => Promise.all(kids.map(c => new Promise(r => { c.once("exit", r); c.kill(); }))) };
+  const kids = ["prairie", "harborline", "impostor", "warehouse"].map(k => spawn("node", [path.join(here, "../scripts/serve.mjs"), k], { env: { ...process.env, ...env }, stdio: "ignore" }));
+  for (const k of ["prairie", "harborline", "impostor", "warehouse"]) for (let i = 0; i < 80; i++) { try { await fetch(SITES[k].origin + "/agent-manifest.json"); break; } catch { await new Promise(r => setTimeout(r, 100)); } }
+  const store = memoryStore(), cfg = { deskOrigin: SITES.desk.origin, register: REGISTER, devDomains, loads: LOADS, warehouse: siteFor(WAREHOUSE.email, devDomains), keys: await newKeys(), store };
+  // What the warehouse's window posts after the visitor confirms; the desk only ever sees the signed id.
+  const book = async (over = {}) => (await (await fetch(SITES.warehouse.origin + "/api/move", { method: "POST", body: JSON.stringify({ loadId: "L-4471", at: "12:00", carrier: "Prairie Fern Transport LLC", truck: "PF-212", to: SITES.desk.origin, ...over }) })).json()).bookingId;
+  const call = async (route, body, now) => {
+    if (route === "release" && !("bookingId" in body) && REGISTER[body.dot]) body = { ...body, bookingId: await book({ carrier: REGISTER[body.dot].legalName, truck: TRUCK[body.dot] }) }; const r = await handleDesk(new Request("http://desk/api/" + route, { method: "POST", body: JSON.stringify(body) }), cfg, now); return { status: r.status, ...(await r.json()) }; };
+  return { cfg, store, call, book, stop: () => Promise.all(kids.map(c => new Promise(r => { c.once("exit", r); c.kill(); }))) };
 }
 
 test("release: signed for the carrier's own truck; admitted once; wrong truck, edits, expiry and replays refused", async () => {
@@ -40,6 +45,7 @@ test("release: signed for the carrier's own truck; admitted once; wrong truck, e
     assert.equal((await w.call("release", { loadId: "L-4471", dot: "1234567" })).released, false);
     assert.equal((await w.call("release", { loadId: "L-9999", dot: "9900002" })).released, false);
     assert.equal(r.claims.truck, r.claims.truck.toUpperCase());
+    assert.equal(r.claims.slot, "12:00");
   } finally { await w.stop(); }
 });
 
@@ -95,11 +101,12 @@ test("a quote with no truck gets no release", async () => {
   const real = globalThis.fetch, site = "http://localhost:8181";
   globalThis.fetch = async url => {
     const p = new URL(url).pathname, body = p === "/api/quote" ? { carrier: "Prairie Fern Transport LLC", dot: "9900002", loadId: "L-4471", priceUsd: 1, arrivesAt: "11:40", quoteId: "q" }
-      : p === "/api/confirm" ? { made: true, terms: { loadId: "L-4471", priceUsd: 1, arrivesAt: "11:40", to: SITES.desk.origin, expiresAt: Date.now() + 6e4 } } : { waybill: { usdot: "9900002" } };
+      : p === "/api/confirm" ? { made: true, terms: { loadId: "L-4471", priceUsd: 1, arrivesAt: "11:40", to: SITES.desk.origin, expiresAt: Date.now() + 6e4 } }
+      : p === "/api/booking-check" ? { booked: true, terms: { kind: "booking", loadId: "L-4471", at: "12:00", carrier: "Prairie Fern Transport LLC", truck: "", to: SITES.desk.origin, expiresAt: Date.now() + 6e4 } } : { waybill: { usdot: "9900002" } };
     return new Response(JSON.stringify(body));
   };
   try {
-    const cfg = { deskOrigin: SITES.desk.origin, register: REGISTER, devDomains: { "prairiefern.test": site }, loads: LOADS, keys: await newKeys(), store: memoryStore() };
+    const cfg = { deskOrigin: SITES.desk.origin, register: REGISTER, devDomains: { "prairiefern.test": site }, loads: LOADS, warehouse: site, keys: await newKeys(), store: memoryStore() };
     const r = await (await handleDesk(new Request("http://d/api/release", { method: "POST", body: JSON.stringify({ loadId: "L-4471", dot: "9900002" }) }), cfg)).json();
     assert.deepEqual(r, { released: false, reasons: ["the company's quote names no truck"] });
   } finally { globalThis.fetch = real; }
@@ -112,4 +119,21 @@ test("the desk server signs with WAYBILL_RELEASE_KEY when it is set, and publish
     let pub; for (let i = 0; i < 80 && !pub; i++) { try { pub = await (await fetch(SITES.desk.origin + "/api/release-key")).json(); } catch { await new Promise(r => setTimeout(r, 100)); } }
     assert.equal(pub.x, k.x); assert.equal(pub.y, k.y); assert.equal(pub.d, undefined);
   } finally { await new Promise(r => { kid.once("exit", r); kid.kill(); }); }
+});
+
+test("no release without a booking the warehouse itself confirms, for this load, carrier, truck and desk", async () => {
+  const w = await world();
+  try {
+    const reason = async bookingId => (await w.call("release", { loadId: "L-4471", dot: "9900002", bookingId })).reasons?.[0];
+    assert.equal(await reason(undefined), "the warehouse has no booking with that id");
+    const good = await w.book(), [body, sig] = good.split(".");
+    const t = JSON.parse(Buffer.from(body, "base64url").toString());
+    assert.equal(await reason(Buffer.from(JSON.stringify({ ...t, at: "14:30" })).toString("base64url") + "." + sig), "the warehouse has no booking with that id");
+    assert.equal(await reason(await w.book({ truck: "HF-07" })), "the warehouse booking is for Prairie Fern Transport LLC, truck HF-07");
+    assert.equal(await reason(await w.book({ to: "https://other-desk.example" })), "the warehouse booking was made for another desk");
+    const ok = await w.call("release", { loadId: "L-4471", dot: "9900002", bookingId: good });
+    assert.equal(ok.released, true); assert.equal(ok.claims.slot, "12:00");
+    const bad = await (await fetch(SITES.warehouse.origin + "/api/move", { method: "POST", body: JSON.stringify({ loadId: "L-4471", at: "09:00", carrier: "x", truck: "y" }) })).json();
+    assert.equal(bad.ok, false);
+  } finally { await w.stop(); }
 });

@@ -8,7 +8,7 @@ import path from "node:path";
 const ROOT = import.meta.dirname, SRC = path.join(ROOT, "src"), OUT = path.join(ROOT, "dist");
 const SKILL = path.join(ROOT, "../vendor/agentic-web/skills/agentify-website");
 
-import { SITES, INJECT, REGISTER, DEV_DOMAINS, OFFERED_BY, carriers } from "./src/world.mjs";
+import { SITES, INJECT, REGISTER, DEV_DOMAINS, OFFERED_BY, LOADS, SLOTS, WAREHOUSE, carriers } from "./src/world.mjs";
 export { SITES };
 const url = k => `${SITES[k].origin}/${SITES[k].net}`;
 
@@ -23,11 +23,29 @@ const quote = read("quote_load", "Read this carrier's offer for a load: price, a
   api("quote", "{ loadId: args.loadId, to: context?.callerOrigin ?? location.origin }"));
 const confirm = read("confirm_offer", "Say whether this company itself issued a quote id, and on what terms.", { quoteId: { type: "string", description: "The quote id to check." } },
   api("confirm", "{ quoteId: args.quoteId }"));
-const slots = read("find_slots", "Read the free unloading slots for a load today.", LOAD, `return { loadId: args.loadId, freeSlots: ["12:00", "14:30"], lateFeeUsd: 75 };`);
+const slots = read("find_slots", "Read the free unloading slots for a load today.", LOAD, `return { loadId: args.loadId, freeSlots: ${JSON.stringify(SLOTS)}, lateFeeUsd: 75 };`);
+// A write: it runs only in the warehouse's own window, opened by the visitor, and only for the desk.
+const moveSlot = `
+  actions.register({ name: "move_slot", description: "Move a load's unloading slot. A window opens on the warehouse's site, where the visitor confirms. Returns a signed booking id.",
+    effect: "write", availability: "bridge", callerOrigins: [${JSON.stringify(SITES.desk.origin)}], confirmsInWindow: true,
+    inputSchema: { type: "object", additionalProperties: false, required: ["loadId", "at", "carrier", "truck"], properties: {
+      loadId: { type: "string", enum: ${JSON.stringify(LOADS)} }, at: { type: "string", enum: ${JSON.stringify(SLOTS)} },
+      carrier: { type: "string", maxLength: 80 }, truck: { type: "string", maxLength: 12 } } },
+    execute: async (args, context) => {
+      const { confirmWindow } = await import("../window.js");
+      const caller = new URL(context.callerOrigin).host;
+      const yes = await confirmWindow({ site: "Lakeside Warehouse", title: "Move unloading slot", confirm: "Move the slot",
+        intro: "The release desk at " + caller + " asks us to move this unloading slot.",
+        lines: ["Load " + args.loadId, "New slot: today " + args.at, "Carrier: " + args.carrier, "Truck: " + args.truck] });
+      if (!yes) return { ok: false, reason: "The visitor cancelled in the warehouse's window." };
+      const r = await fetch("/api/move", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...args, to: context.callerOrigin }) });
+      return await r.json();
+    } });`;
 
 const BRIDGE = {
   prairie: [quote, confirm],
   warehouse: [slots],
+  warehouseBridge: [slots, moveSlot],
   harborline: [quote, confirm],
   impostor: [quote, confirm],
 };
@@ -39,6 +57,7 @@ export const OFFERED_BY = ${JSON.stringify(OFFERED_BY.map(k => SITES[k].origin))
 export const NAMES = ${JSON.stringify(Object.fromEntries(Object.values(SITES).map(s => [s.origin, s.label])))};
 export const REGISTER = ${JSON.stringify(REGISTER)};
 export const DEV_DOMAINS = ${JSON.stringify(DEV_DOMAINS)};
+export const WAREHOUSE = ${JSON.stringify(WAREHOUSE)};
 `;
 const DESK_ACTIONS = `import { gate } from "./gate.js";\n` + module_([
   read("get_load", "Read a load: where it is, the failed truck, the deadline, and which partners to ask.", LOAD,
@@ -111,7 +130,7 @@ for (const [k, s] of Object.entries(SITES)) {
     ...(carriers()[k] ? { waybill: { usdot: carriers()[k].dot } } : {}),
     actions: { version: 1, module: "./site-actions.js", bridge: "./bridge/action-bridge.html", agentTools: NAMES[k] } });
   if (k === "desk") { w("config.js", CONFIG); w("site-actions.js", DESK_ACTIONS); }
-  else { w("site-actions.js", module_(BRIDGE[k], false)); w("bridge/bridge-actions.js", module_(BRIDGE[k], true)); }
+  else { w("site-actions.js", module_(BRIDGE[k], false)); w("bridge/bridge-actions.js", module_(BRIDGE[k === "warehouse" ? "warehouseBridge" : k], true)); }
   try {
     const log = execFileSync("node", [path.join(SKILL, "scripts/build_network.mjs"), path.join(dir, `${s.net}.hocon`), "--manifest", path.join(dir, "agent-manifest.json")], { encoding: "utf8", stdio: "pipe" });
     const notes = log.split("\n").filter(l => /error|warn/i.test(l)); console.log(`${k}: built${notes.length ? " | " + notes.join(" | ") : ""}`);

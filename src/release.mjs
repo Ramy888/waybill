@@ -1,7 +1,7 @@
 // The desk's own server: it issues a signed release only after asking the carrier's own site itself,
 // and admits a truck at the dock once. It trusts nothing the page sends except a load id and a DOT number,
 // so an edited page can't get a release. Web APIs only, so it runs in a Cloudflare Worker.
-// cfg: { deskOrigin, register, devDomains, loads, keys: { privateKey, publicKey }, store: memoryStore() or the same shape }
+// cfg: { deskOrigin, register, devDomains, loads, warehouse (its site), keys: { privateKey, publicKey }, store: memoryStore() or the same shape }
 import { decide, siteFor } from "./desk/check.js";
 
 const enc = new TextEncoder(), dec = new TextDecoder();
@@ -70,7 +70,17 @@ async function issue(body, cfg, now) {
   if (verdict !== "CLEAR") return json(403, { released: false, reasons });
   const t = confirmation.terms, id = shortCode(), truck = String(t.truck || "").trim().toUpperCase();
   if (!truck) return json(403, { released: false, reasons: ["the company's quote names no truck"] });
-  const claims = { v: 1, id, loadId, carrier: record.legalName, dot, truck, priceUsd: t.priceUsd, arrivesAt: t.arrivesAt, issuedAt: now, expiresAt: now + RELEASE_HOURS * 3600e3 };
+  let booking;
+  try { booking = await post(new URL("/api/booking-check", cfg.warehouse), { bookingId: String(body.bookingId || "") }, cfg); }
+  catch { return json(502, { released: false, reasons: [`${new URL(cfg.warehouse).host} did not answer`] }); }
+  const b = booking.booked ? booking.terms : null;
+  const slotProblem = !b ? "the warehouse has no booking with that id"
+    : b.loadId !== loadId ? "the warehouse booking is for another load"
+    : b.to !== cfg.deskOrigin ? "the warehouse booking was made for another desk"
+    : !(b.expiresAt > now) ? "the warehouse booking has expired"
+    : b.carrier !== record.legalName || b.truck !== truck ? `the warehouse booking is for ${b.carrier}, truck ${b.truck}` : null;
+  if (slotProblem) return json(403, { released: false, reasons: [slotProblem] });
+  const claims = { v: 1, id, loadId, carrier: record.legalName, dot, truck, slot: b.at, priceUsd: t.priceUsd, arrivesAt: t.arrivesAt, issuedAt: now, expiresAt: now + RELEASE_HOURS * 3600e3 };
   const token = await sign(cfg.keys.privateKey, claims);
   await cfg.store.set(id, { token, usedAt: null });
   await cfg.store.set(`load:${loadId}`, id); // a newer release for the load voids the older ones

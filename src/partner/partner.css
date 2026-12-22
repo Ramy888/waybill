@@ -8,3 +8,13 @@ main{max-width:900px;margin:0 auto;padding:24px 16px 48px}
 a{color:#1b2559}
 #agent-app{--ns-font:system-ui,sans-serif;--ns-primary:#1b2559;--ns-accent:#1b2559;--ns-border:#b4bed4;--ns-msgbg:#eef1f6;--ns-muted:#4b5575}
 #agent-app.ns-composed-app [data-ns-slot="chat"]{height:520px}
+/* The partner's own window (window.js) */
+header .brand{font-weight:700;font-size:1.25rem}
+.window h1{font-size:1.75rem;margin:0 0 8px}
+.window .lead{margin:0 0 16px}
+.panel{background:#fff;border:1px solid #b4bed4;border-radius:6px;padding:12px 20px;margin-bottom:20px}
+.panel p{margin:8px 0;font-weight:600}
+.actions{display:flex;gap:10px;flex-wrap:wrap}
+.actions button{min-height:46px;padding:10px 20px;border-radius:4px;font:600 1rem system-ui,sans-serif;border:2px solid #1b2559;background:#1b2559;color:#fff;cursor:pointer}
+.actions .secondary{background:#fff;color:#1b2559}
+.done{font-weight:600}

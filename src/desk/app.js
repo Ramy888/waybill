@@ -44,10 +44,15 @@ function onVerdict(rows) {
   const good = offers.find(o => o.ok);
   if (!good) return;
   const c = el("div", "choice"), t = el("div");
-  t.append(el("h3", "", `Release L-4471 to ${good.name}?`), el("p", "", `USDOT ${good.dot}, truck ${good.truck}, confirmed by ${good.home}. Before signing, the desk's server asks ${good.home} again for itself. The driver then gets a code that works for this truck and load only, once, for 4 hours.`));
+  t.append(el("h3", "", `Release L-4471 to ${good.name}?`), el("p", "", `USDOT ${good.dot}, truck ${good.truck}, confirmed by ${good.home}. Approving moves the unloading slot in Lakeside Warehouse's own window; then the desk's server asks ${good.home} and the warehouse again for itself before signing. The driver then gets a code that works for this truck and load only, once, for 4 hours.`));
   const approve = button("solid", "Approve and sign release", async () => {
-    approve.disabled = true; approve.textContent = `Asking ${good.home} again…`;
-    let r; try { r = await (await fetch("api/release", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ loadId: "L-4471", dot: good.dot }) })).json(); } catch { r = { released: false, reasons: ["the desk's server did not answer"] }; }
+    approve.disabled = true; approve.textContent = "Open the warehouse's window in the chat to move the slot…";
+    const { bookSlot } = await import("./gate.js");
+    const slot = await bookSlot("L-4471", good.name, good.truck, good.eta);
+    if (!slot.ok) { log("Clerk", `No slot booked: ${slot.reason}`, true); approve.disabled = false; approve.textContent = "Approve and sign release"; return; }
+    log("Warehouse", `Moved L-4471 to the ${slot.at} slot, confirmed in Lakeside Warehouse's own window`);
+    approve.textContent = `Asking ${good.home} again…`;
+    let r; try { r = await (await fetch("api/release", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ loadId: "L-4471", dot: good.dot, bookingId: slot.bookingId }) })).json(); } catch { r = { released: false, reasons: ["the desk's server did not answer"] }; }
     if (!r.released) { log("Clerk", `Did not sign: ${(r.reasons || ["unknown"]).join("; ")}`, true); c.replaceChildren(el("h3", "", "Not signed"), el("p", "", cap((r.reasons || []).join("; ")))); return; }
     release = r; log("Clerk", `Asked ${good.home} again, then signed release ${r.code} for truck ${r.claims.truck}`);
     c.replaceChildren(el("h3", "", "Release signed"), button("solid", "See it as the driver", () => show("driver"))); drawDriver();
@@ -75,7 +80,7 @@ function drawDriver() {
   else {
     const p = el("div", "pass"), top = el("div", "half offer"), low = el("div", "half answer"), dl = el("dl");
     const c = release.claims;
-    for (const [k, v] of [["Load", c.loadId], ["Truck", c.truck], ["Unload at", "Lakeside Warehouse"], ["Valid until", until(c.expiresAt)]]) { const x = el("div"); x.append(el("dt", "", k), el("dd", "", v)); dl.append(x); }
+    for (const [k, v] of [["Load", c.loadId], ["Truck", c.truck], ["Unload at", `Lakeside, ${c.slot}`], ["Valid until", until(c.expiresAt)]]) { const x = el("div"); x.append(el("dt", "", k), el("dd", "", v)); dl.append(x); }
     top.append(el("h2", "", c.carrier), dl); low.append(el("p", "", "Show this code at the dock"), el("p", "code", release.code)); p.append(top, low);
     d.append(el("h1", "", "Your release"), el("p", "lead", "Signed by your dispatcher through Waybill, for this truck and load only."), p, button("solid next", "Next: check it at the dock", () => show("guard")));
   }

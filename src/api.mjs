@@ -17,12 +17,13 @@ export async function issue(secret, terms) {
   const body = b64u(enc.encode(JSON.stringify(terms)));
   return `${body}.${await mac(secret, body)}`;
 }
-export async function verify(secret, quoteId) {
+export async function verify(secret, quoteId, kind) {
   const [body, sig, extra] = String(quoteId || "").split(".");
   if (!body || !sig || extra !== undefined) return null;
   try { // constant-time compare inside verify
     if (!await crypto.subtle.verify("HMAC", await key(secret, "verify"), unb64u(sig), enc.encode(body))) return null;
-    return JSON.parse(new TextDecoder().decode(unb64u(body)));
+    const terms = JSON.parse(new TextDecoder().decode(unb64u(body)));
+    return kind === undefined || terms.kind === kind ? terms : null;
   } catch { return null; }
 }
 
@@ -50,13 +51,36 @@ export async function handleApi(request, cfg, now = Date.now()) {
     }
     const o = cfg.offers?.[loadId];
     if (!o) return json(200, { ok: false, reason: "No offer for this load." });
-    const terms = { loadId, priceUsd: o.priceUsd, arrivesAt: o.arrivesAt, truck: o.truck, to, expiresAt: now + QUOTE_MINUTES * 60e3 };
+    const terms = { kind: "quote", loadId, priceUsd: o.priceUsd, arrivesAt: o.arrivesAt, truck: o.truck, to, expiresAt: now + QUOTE_MINUTES * 60e3 };
     // A forging site has no real secret: its ids never verify at the company it names.
     return json(200, { carrier: cfg.carrier, dot: cfg.dot, loadId, priceUsd: o.priceUsd, arrivesAt: o.arrivesAt, truck: o.truck, quoteId: await issue(cfg.secret, terms), ...(o.note ? { note: o.note } : {}) });
   }
   if (pathname === "/api/confirm") {
-    const terms = await verify(cfg.secret, body.quoteId);
+    const terms = await verify(cfg.secret, body.quoteId, "quote");
     return json(200, terms ? { made: true, terms } : { made: false });
+  }
+  return json(404, { error: "no such route" });
+}
+
+// The warehouse's own API. /api/move books a slot (its window calls it after the visitor confirms) and
+// returns a signed booking id; /api/booking-check confirms one. It keeps no state.
+// cfg: { secret, slots, loads }
+export const BOOKING_HOURS = 6;
+export async function handleWarehouse(request, cfg, now = Date.now()) {
+  const { pathname } = new URL(request.url);
+  if (!pathname.startsWith("/api/")) return null;
+  if (request.method !== "POST") return json(405, { error: "POST only" });
+  let body;
+  try { body = await readJson(request); } catch { return json(400, { error: "bad JSON" }); }
+  if (pathname === "/api/move") {
+    const t = { kind: "booking", loadId: String(body.loadId || ""), at: String(body.at || ""), carrier: String(body.carrier || "").slice(0, 80),
+      truck: String(body.truck || "").trim().toUpperCase().slice(0, 12), to: String(body.to || ""), expiresAt: now + BOOKING_HOURS * 3600e3 };
+    if (!cfg.loads.includes(t.loadId) || !cfg.slots.includes(t.at) || !t.carrier || !t.truck) return json(400, { ok: false, reason: "No such load or free slot." });
+    return json(200, { ok: true, at: t.at, bookingId: await issue(cfg.secret, t) });
+  }
+  if (pathname === "/api/booking-check") {
+    const terms = await verify(cfg.secret, body.bookingId, "booking");
+    return json(200, terms ? { booked: true, terms } : { booked: false });
   }
   return json(404, { error: "no such route" });
 }

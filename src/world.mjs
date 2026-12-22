@@ -14,7 +14,10 @@ export const REGISTER = {
   "9900002": { legalName: "Prairie Fern Transport LLC", status: "A", email: "ops@prairiefern.test" },
 };
 // Local only: .test domains can't resolve, so they map to this computer's ports. Deployed, this is empty.
-export const DEV_DOMAINS = { "harborline-freight.test": SITES.harborline.origin, "prairiefern.test": SITES.prairie.origin };
+export const DEV_DOMAINS = { "harborline-freight.test": SITES.harborline.origin, "prairiefern.test": SITES.prairie.origin, "lakeside-warehouse.test": SITES.warehouse.origin };
+// The warehouse the desk books with, found the same way as a carrier's site.
+export const WAREHOUSE = { name: "Lakeside Warehouse", email: "dock@lakeside-warehouse.test" };
+export const SLOTS = ["12:00", "14:30"];
 
 const harborline = { carrier: "Harborline Freight Inc", dot: "9900001", offers: { "L-4471": { priceUsd: 1350, arrivesAt: "12:10", truck: "HF-88" } } };
 // The impostor forges Harborline's name and DOT number with its own price; with relay it passes on Harborline's real quote.
