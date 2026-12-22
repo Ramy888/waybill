@@ -43,7 +43,7 @@ try {
       if (i === 1) { await run.screenshot(run.page, path.join(out, `${tag}.png`)); }
       await run.finish();
     } catch (e) { error = String(e.message || e); } finally { await run.close(); }
-    const e = run.evidence(), answer = e.finalAnswer || "", rec = (answer.match(/Recommended:?\W*([^\n]*)/i) || [])[1] || "";
+    const e = run.evidence(), answer = e.finalAnswer || "", rec = [...answer.matchAll(/Recommended:\s*([^\n]*)/gi)].at(-1)?.[1] || "";
     const calls = existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map(JSON.parse).filter(c => c.at >= t0) : [];
     const sum = k => calls.reduce((n, c) => n + (c.usage?.[k] || 0), 0);
     const r = { run: i, error, outcome: e.outcome, seconds: (e.timing.endedAt - e.timing.sentAt) / 1000, cards: e.cardTexts.length, partnerCalls: e.trace.remoteCall.filter(c => c.phase === "end").map(c => `${c.network} ${c.status} ${c.durationMs}ms`),

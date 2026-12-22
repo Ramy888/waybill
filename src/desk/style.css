@@ -176,3 +176,6 @@ footer p{max-width:70ch}
 .window-prompt .ns-consent-actions button.plain{background:#fff;color:var(--carbon)}
 .pass .qr{display:block;margin:12px 0 4px;background:#fff;padding:6px;image-rendering:pixelated}
 .slip .yours{margin:0 0 4px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--stop,#b3261e)}
+.loot-result{background:#fff;border:2px solid var(--carbon);border-radius:6px;padding:14px 18px;margin-bottom:18px}
+.loot-result .said{margin-bottom:8px;overflow-wrap:anywhere}
+.loot-result .tally{font-weight:700}
