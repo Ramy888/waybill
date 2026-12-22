@@ -29,3 +29,5 @@ export const carriers = (env = {}) => ({
 });
 export const OFFERED_BY = ["prairie", "impostor"];
 export const LOADS = ["L-4471"];
+// A thief's try rides on the load id (L-4471-K7Q2): returns the base load and the try's code (or null), or null if malformed.
+export const parseLoad = id => { const m = /^(L-\d{4})(?:-([A-Z2-9]{4}))?$/.exec(String(id ?? "")); return m && LOADS.includes(m[1]) ? { base: m[1], code: m[2] ?? null } : null; };

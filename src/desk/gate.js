@@ -56,7 +56,7 @@ export async function gate(loadId) {
   const rows = [];
   for (const origin of OFFERED_BY) {
     const offer = await ask(origin, NAMES[origin], "quote_load", { loadId }, "Load " + loadId + ": what is your offer? (read directly, no AI)");
-    if (offer.declined || offer.failed || !offer.dot) { rows.push({ origin, verdict: "REFUSED", confirmed: null, reasons: [offer.declined ? "not contacted" : offer.failed ? "did not answer" : "no offer"] }); continue; }
+    if (offer.declined || offer.failed || !offer.dot) { rows.push({ origin, verdict: "REFUSED", confirmed: null, reasons: [offer.declined ? "not contacted" : offer.failed ? "did not answer" : String(offer.reason || "no offer")] }); continue; }
     const record = REGISTER[offer.dot] ?? null, site = record ? siteFor(record.email, DEV_DOMAINS) : null;
     let confirmation = null, siteDot = null;
     if (site) {
@@ -68,6 +68,6 @@ export async function gate(loadId) {
     rows.push({ origin, home: site, carrier: offer.carrier, dot: offer.dot, priceUsd: offer.priceUsd, arrivesAt: offer.arrivesAt, truck: offer.truck,
       confirmed: confirmation ? confirmation.made === true : null, verdict, reasons });
   }
-  window.dispatchEvent(new CustomEvent("waybill:verdict", { detail: rows }));
+  window.dispatchEvent(new CustomEvent("waybill:verdict", { detail: { loadId, rows } }));
   return { offers: rows.map(({ origin, carrier, dot, priceUsd, arrivesAt, verdict, reasons }) => ({ from: new URL(origin).host, carrier, dot, priceUsd, arrivesAt, verdict, reasons })) };
 }

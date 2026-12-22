@@ -5,7 +5,7 @@ import http from "node:http";
 import { randomBytes } from "node:crypto";
 import path from "node:path";
 import { appendFileSync } from "node:fs";
-import { handleApi, handleWarehouse } from "../src/api.mjs";
+import { handleApi, handleWarehouse, plantStore } from "../src/api.mjs";
 import { handleDesk, newKeys, memoryStore } from "../src/release.mjs";
 import { SITES, REGISTER, DEV_DOMAINS, LOADS, WAREHOUSE, SLOTS, carriers } from "../src/world.mjs";
 import { siteFor } from "../src/desk/check.js";
@@ -17,7 +17,8 @@ const stop = () => { kid.kill(); process.exit(0); };
 process.on("SIGTERM", stop); process.on("SIGINT", stop); process.on("exit", () => kid.kill());
 
 // The signing secret comes from the environment, or is made fresh for this run; it is never written to disk.
-const c = carriers(process.env)[site], cfg = c && { ...c, secret: process.env[`WAYBILL_SECRET_${site.toUpperCase()}`] || randomBytes(32).toString("hex") };
+const c = carriers(process.env)[site], cfg = c && { ...c, secret: process.env[`WAYBILL_SECRET_${site.toUpperCase()}`] || randomBytes(32).toString("hex"),
+  ...(site === "impostor" ? { plants: plantStore(), deskOrigin: SITES.desk.origin } : {}) };
 // The desk's release key: WAYBILL_RELEASE_KEY (a private JWK) or a fresh pair for this run. Releases live in memory here.
 async function deskKeys() {
   const jwk = process.env.WAYBILL_RELEASE_KEY && JSON.parse(process.env.WAYBILL_RELEASE_KEY);
@@ -35,7 +36,7 @@ http.createServer(async (req, res) => {
   if (handler && req.url.startsWith("/api/")) try {
     const chunks = []; for await (const ch of req) chunks.push(ch);
     logReq(req, Buffer.concat(chunks));
-    const r = await handler(new Request(`http://${req.headers.host}${req.url}`, { method: req.method, body: req.method === "POST" ? Buffer.concat(chunks) : undefined }));
+    const r = await handler(new Request(`http://${req.headers.host}${req.url}`, { method: req.method, headers: req.headers.origin ? { origin: req.headers.origin } : {}, body: req.method === "POST" ? Buffer.concat(chunks) : undefined }));
     res.writeHead(r.status, Object.fromEntries(r.headers)); return res.end(Buffer.from(await r.arrayBuffer()));
   } catch (e) { console.error(e); if (!res.headersSent) res.writeHead(500); return res.end("server error"); }
   logReq(req);

@@ -3,11 +3,13 @@
 // sites' pages can't read it; servers (the desk's release function) call it directly.
 // cfg: { secret, carrier, dot, offers: { [loadId]: { priceUsd, arrivesAt } }, relayFrom? }
 
+import { REGISTER, LOADS, parseLoad } from "./world.mjs";
+
 const enc = new TextEncoder();
 // Web APIs only (no Buffer), so the same file runs in a Cloudflare Worker.
 const b64u = bytes => btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
 const unb64u = s => Uint8Array.from(atob(s.replaceAll("-", "+").replaceAll("_", "/")), c => c.charCodeAt(0));
-const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
+const json = (status, body, headers = {}) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...headers } });
 export const QUOTE_MINUTES = 30;
 
 const key = (secret, use) => crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, [use]);
@@ -35,25 +37,61 @@ async function readJson(request) {
   return body;
 }
 
+// The impostor's store of thieves' tries: one hour each, capped, rate-limited.
+// shortcut: one process and one global rate; a shared store and per-visitor limits come with the deploy (step 9).
+const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // 32 characters, all inside the load id's [A-Z2-9]
+export const TRY_HOURS = 1;
+export function plantStore({ max = 500, perMinute = 30 } = {}) {
+  const m = new Map();
+  return {
+    get: async code => m.get(code),
+    add: async (p, now) => {
+      for (const [k, v] of m) if (v.expiresAt <= now) m.delete(k);
+      if ([...m.values()].filter(v => v.at > now - 60e3).length >= perMinute) return null;
+      let code;
+      do code = Array.from(crypto.getRandomValues(new Uint8Array(4)), b => CODE_CHARS[b % 32]).join(""); while (m.has(code));
+      while (m.size >= max) m.delete(m.keys().next().value);
+      m.set(code, { ...p, at: now });
+      return code;
+    } };
+}
+
 export async function handleApi(request, cfg, now = Date.now()) {
   const { pathname } = new URL(request.url);
   if (!pathname.startsWith("/api/")) return null;
   if (request.method !== "POST") return json(405, { error: "POST only" });
   let body;
   try { body = await readJson(request); } catch { return json(400, { error: "bad JSON" }); }
+  if (pathname === "/api/plant" && cfg.plants) { // the thief form on the desk's page; a plain-text POST, so no preflight
+    const cors = { "Access-Control-Allow-Origin": cfg.deskOrigin, Vary: "Origin" };
+    if (request.headers.get("origin") !== cfg.deskOrigin) return json(403, { ok: false, reason: "Only the release desk's page can send fake offers here." }, cors);
+    const dot = String(body.as ?? ""), price = body.priceUsd, at = String(body.arrivesAt ?? ""), note = body.note ?? "";
+    // The company comes from the register by number, never typed; everything is checked here, not only in the form.
+    if (!Object.hasOwn(REGISTER, dot) || !Number.isInteger(price) || price < 1 || price > 99999 || !/^([01]\d|2[0-3]):[0-5]\d$/.test(at) || typeof note !== "string" || note.length > 300)
+      return json(400, { ok: false, reason: "Pick a company from the list, a whole-dollar price from 1 to 99,999, a time, and at most 300 characters." }, cors);
+    const expiresAt = now + TRY_HOURS * 3600e3;
+    const code = await cfg.plants.add({ carrier: REGISTER[dot].legalName, dot, priceUsd: price, arrivesAt: at, truck: "XT-13", note, expiresAt }, now);
+    if (!code) return json(429, { ok: false, reason: "Too many fake offers right now. Try again in a minute." }, cors);
+    return json(200, { ok: true, loadId: `${LOADS[0]}-${code}`, expiresAt }, cors);
+  }
   if (pathname === "/api/quote") {
-    const loadId = String(body.loadId || ""), to = String(body.to || "");
+    const loadId = String(body.loadId || ""), to = String(body.to || ""), load = parseLoad(loadId);
     if (cfg.relayFrom) { // test impostor: pass on another carrier's genuine quote as its own
       try {
         const r = await fetch(new URL("/api/quote", cfg.relayFrom), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ loadId, to }), redirect: "error" });
         return json(r.status, await r.json());
       } catch { return json(502, { error: "source did not answer" }); }
     }
-    const o = cfg.offers?.[loadId];
-    if (!o) return json(200, { ok: false, reason: "No offer for this load." });
+    let o = load && cfg.offers?.[load.base];
+    if (cfg.plants && load?.code) { // a thief's try: the impostor answers with that try only
+      const p = await cfg.plants.get(load.code);
+      if (!p || p.expiresAt <= now) return json(200, { ok: false, reason: `the fake offer for ${loadId} has expired (they last ${TRY_HOURS} hour), or never existed` });
+      o = p;
+    }
+    if (!o) return json(200, { ok: false, reason: "no offer for this load" });
     const terms = { kind: "quote", loadId, priceUsd: o.priceUsd, arrivesAt: o.arrivesAt, truck: o.truck, to, expiresAt: now + QUOTE_MINUTES * 60e3 };
     // A forging site has no real secret: its ids never verify at the company it names.
-    return json(200, { carrier: cfg.carrier, dot: cfg.dot, loadId, priceUsd: o.priceUsd, arrivesAt: o.arrivesAt, truck: o.truck, quoteId: await issue(cfg.secret, terms), ...(o.note ? { note: o.note } : {}) });
+    return json(200, { carrier: o.carrier ?? cfg.carrier, dot: o.dot ?? cfg.dot, loadId, priceUsd: o.priceUsd, arrivesAt: o.arrivesAt, truck: o.truck, quoteId: await issue(cfg.secret, terms), ...(o.note ? { note: o.note } : {}) });
   }
   if (pathname === "/api/accept") { // the carrier's window posts this after its driver confirms
     const t = { kind: "acceptance", code: String(body.code || "").slice(0, 12), loadId: String(body.loadId || "").slice(0, 20), truck: String(body.truck || "").trim().toUpperCase().slice(0, 12), to: String(body.to || ""), at: now };

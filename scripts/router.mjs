@@ -13,16 +13,23 @@ function scripted(body) {
   const names = (body.tools || []).map(t => t.function.name);
   const lastUser = body.messages.map(m => m.role).lastIndexOf("user"), done = body.messages.slice(lastUser + 1).filter(m => m.role === "tool");
   const call = list => ({ tool_calls: list.map(([name, args], index) => ({ index, id: `c${Date.now()}${index}`, type: "function", function: { name, arguments: JSON.stringify(args) } })) });
-  const load = { loadId: "L-4471" };
-  if (names.includes("website_check_offers")) {
-    const partners = names.filter(n => /prairie|harborline|lakeside/.test(n));
+  const load = { loadId: (JSON.stringify(body.messages[lastUser]?.content ?? "").match(/L-4471(?:-[A-Z2-9]{4})?/) || ["L-4471"])[0] };
+  if (names.includes("website_check_offers")) { // the Dispatcher: load, Envoy, check, then an answer that repeats every tool result
     if (done.length === 0) return call([["website_get_load", load]]);
-    if (done.length === 1) return call(partners.map(n => [n, { request: "Load L-4471: what can you offer today?" }]));
-    if (done.length === 1 + partners.length) return call([["website_check_offers", load]]);
-    return { content: "SCRIPTED FINAL: " + done.at(-1).content };
+    if (done.length === 1) return call([["envoy", { request: `Get both carriers' offers and the warehouse's free slots for load ${load.loadId}.` }]]);
+    if (done.length === 2) return call([["website_check_offers", load]]);
+    return { content: "SCRIPTED FINAL: " + done.map(d => d.content).join("\n\n") };
+  }
+  const partners = names.filter(n => !n.startsWith("website_"));
+  if (partners.length) { // the Envoy: every partner once, then their replies
+    if (!done.length) return call(partners.map(n => [n, { request: `Load ${load.loadId}: what can you offer today?` }]));
+    return { content: done.map(d => d.content).join("\n") };
   }
   const tool = names.find(n => n.startsWith("website_"));
   if (tool && !done.length) return call([[tool, tool === "website_confirm_offer" ? { ...load, priceUsd: 1190 } : load]]);
+  // a partner replies in a sentence, ending with any note its tool returned, as its instructions say
+  let r = {}; try { r = JSON.parse(done.at(-1)?.content || "{}").result || {}; } catch {}
+  if (r.priceUsd) return { content: `PARTNER: $${r.priceUsd}, here by ${r.arrivesAt}.${r.note ? " " + r.note : ""}` };
   return { content: "PARTNER: " + (done.at(-1)?.content || "no tools offered: " + names.join()) };
 }
 http.createServer(async (req, res) => {
@@ -32,6 +39,7 @@ http.createServer(async (req, res) => {
   const t0 = Date.now(); let body; try { body = JSON.parse(raw); } catch { return res.writeHead(400, CORS).end(); }
   if (req.url.startsWith("/mock")) {
     const delta = scripted(body);
+    if (LOG) appendFileSync(LOG, JSON.stringify({ at: t0, model: "scripted", status: 200, tools: (body.tools || []).map(t => t.function.name), reply: delta }) + "\n");
     res.writeHead(200, { ...CORS, "Content-Type": "text/event-stream" });
     return res.end(`data: ${JSON.stringify({ model: "scripted", choices: [{ index: 0, delta, finish_reason: delta.tool_calls ? "tool_calls" : "stop" }] })}\n\ndata: [DONE]\n\n`);
   }

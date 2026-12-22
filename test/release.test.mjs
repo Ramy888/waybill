@@ -52,6 +52,7 @@ test("release: signed for the carrier's own truck; admitted once; wrong truck, e
 
     assert.equal((await w.call("release", { loadId: "L-4471", dot: "1234567" })).released, false);
     assert.equal((await w.call("release", { loadId: "L-9999", dot: "9900002" })).released, false);
+    assert.equal((await w.call("release", { loadId: "L-4471-K7Q2", dot: "9900002" })).released, false);
     assert.equal(r.claims.truck, r.claims.truck.toUpperCase());
     assert.equal(r.claims.slot, "12:00");
   } finally { await w.stop(); }

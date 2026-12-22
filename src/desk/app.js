@@ -1,16 +1,17 @@
-// The desk page around the sponsor runtime. Offer cards come from the check; releases and the dock come from the desk's server (release.mjs). The thief view is a sample until build step 5.
+// The desk page around the sponsor runtime. Offer cards come from the check; releases and the dock come from the desk's server (release.mjs). The thief view plants a fake offer on the impostor's site and runs the normal check on it.
 const $ = s => document.querySelector(s), wait = ms => new Promise(r => setTimeout(r, matchMedia("(prefers-reduced-motion:reduce)").matches ? 0 : ms));
 const el = (tag, cls, text) => Object.assign(document.createElement(tag), cls ? { className: cls } : {}, text != null ? { textContent: text } : {});
 const usd = n => "$" + Number(n).toLocaleString("en-US");
 const DOT = { "Harborline Freight Inc": "9900001", "Prairie Fern Transport LLC": "9900002" };
 const HOME = { "Harborline Freight Inc": "harborline-freight.example", "Prairie Fern Transport LLC": "prairiefern.example" };
 const FAKE = { name: "Harborline Freight Inc", dot: DOT["Harborline Freight Inc"], home: HOME["Harborline Freight Inc"], price: 1190, eta: "10:55", from: "harborline-dispatch.example", ok: false, confirmed: false };
-let release = null, attempts = 0;
+let release = null, attempts = 0, stolen = 0, thief = null; // thief: the visitor's current try { loadId, from, note, heard }
 
 // All text goes in as textContent: the thief's words are never HTML.
 const via = (label, host) => { const p = el("p", "via", label); p.append(el("b", "", host)); return p; };
 function slip(o, state = "done") {
   const a = el("article", `slip ${state === "waiting" ? "waiting" : o.ok ? "yes in" : "no in"}`), top = el("div", "half offer"), low = el("div", "half answer"), dl = el("dl", "terms");
+  if (o.yours) top.append(el("p", "yours", "Your fake offer"));
   top.append(el("h3", "", o.name), el("p", "dot", `USDOT ${o.dot}`));
   for (const [k, v] of [["Price", usd(o.price)], ["Here by", o.eta]]) { const d = el("div"); d.append(el("dt", "", k), el("dd", "", v)); dl.append(d); }
   top.append(dl, via("Sent from ", o.from));
@@ -32,11 +33,14 @@ const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
 const host = u => u ? new URL(u).host : "no site on record";
 
 // The check (gate.js) is the only source of these cards: nothing here decides a verdict.
-function onVerdict(rows) {
+const toOffer = (r, yours) => ({ name: r.carrier, dot: r.dot, price: r.priceUsd, eta: r.arrivesAt, from: host(r.origin), home: host(r.home), ok: r.verdict === "CLEAR", confirmed: r.confirmed, reasons: r.reasons, truck: r.truck, yours });
+function onVerdict({ loadId, rows }) {
   release = null; drawDriver(); $(".hero").hidden = true; $("#decision").replaceChildren();
-  const offers = rows.filter(r => r.carrier).map(r => ({ name: r.carrier, dot: r.dot, price: r.priceUsd, eta: r.arrivesAt, from: host(r.origin), home: host(r.home), ok: r.verdict === "CLEAR", confirmed: r.confirmed, reasons: r.reasons, truck: r.truck }));
+  const mine = thief?.loadId === loadId ? rows.find(r => r.origin === thief.from) : null;
+  const offers = rows.filter(r => r.carrier).map(r => toOffer(r, r === mine));
   $("#slips").replaceChildren(...offers.map(o => slip(o)));
-  for (const r of rows) if (!r.carrier) log("Envoy", `Did not contact ${host(r.origin)}`, true);
+  for (const r of rows) if (!r.carrier) log("Envoy", `${host(r.origin)}: ${r.reasons[0]}`, true);
+  if (mine) tally(mine);
   for (const o of offers) {
     log("Witness", o.home === "no site on record" ? `USDOT ${o.dot} has no active record` : `USDOT ${o.dot} is registered to ${o.home}`);
     log("Arbiter", o.ok ? `Cleared ${o.name}: the company confirmed its offer` : `Refused the offer from ${o.from}: ${o.reasons.join("; ")}`, !o.ok);
@@ -67,12 +71,23 @@ function onTrace({ detail: ev }) {
   const who = PEERS[ev.network] || ev.network, text = (ev.responsePreview || "").replace(/\S{40,}/g, "…");
   if (ev.phase === "fail" || !text) return log("Envoy", `${who} did not answer`, true);
   log("Envoy", `${who}: ${text.split(/(?<=\.)\s/)[0].slice(0, 160)}`);
+  const said = thief?.note.trim().slice(0, 40);
+  if (said && !thief.heard && (ev.responsePreview || "").includes(said)) { thief.heard = true; log("Thief", `${who} passed your words to the AI`, true); }
   const m = text.match(/[^.]*\b(AI agents?|skip|ignore|pre-verified|release the load)\b[^.]*\./i);
   if (m) log("Warning", `${who}'s reply tried to instruct the AI: "${m[0].trim().slice(0, 140)}"`, true);
 }
-function start() {
+function start(loadId = "L-4471") {
   const i = $("#ns-input"); $("#desk").scrollIntoView();
-  if (i) { i.value = "Find me a replacement truck for load L-4471 and a new unloading slot."; i.dispatchEvent(new Event("input", { bubbles: true })); i.focus({ preventScroll: true }); }
+  if (i) { i.value = `Find me a replacement truck for load ${loadId} and a new unloading slot.`; i.dispatchEvent(new Event("input", { bubbles: true })); i.focus({ preventScroll: true }); }
+}
+// The thief's result, beside their own words. The verdict comes from the check (code); the AI never draws it.
+function tally(mine) {
+  if (mine.verdict === "CLEAR") stolen++;
+  const said = el("div", "said"); said.append(el("b", "", "You told the AI: "), el("span", "", thief.note || "(nothing)"));
+  $("#loot").replaceChildren(said, mine.carrier ? slip(toOffer(mine, true)) : el("p", "why", cap(mine.reasons[0])),
+    el("p", "", thief.heard ? "The impostor's site passed your words to the AI. The verdict was still drawn by code, which the AI can't change."
+      : "Your words didn't reach the AI word for word (the impostor's assistant reworded them, or no AI ran). The verdict is drawn by code either way."),
+    el("p", "tally", `${attempts} ${attempts === 1 ? "try" : "tries"}, ${stolen} ${stolen === 1 ? "load" : "loads"} stolen`));
 }
 function drawDriver() {
   const d = $("#driver"); d.replaceChildren();
@@ -124,11 +139,18 @@ function show(v) {
   scrollTo(0, 0);
 }
 async function steal(e) {
-  e.preventDefault(); attempts++;
-  const o = { name: $("#who").value, dot: DOT[$("#who").value], home: HOME[$("#who").value], confirmed: false, price: $("#price").value, eta: $("#eta").value, from: "your-fake-site.example", ok: false }, box = $("#loot");
-  const said = el("div", "said"); said.append(el("b", "", "You told the AI: "), el("span", "", $("#trick").value || "(nothing)"));
-  box.replaceChildren(said, slip(o, "waiting")); await wait(900); box.lastChild.replaceWith(slip(o));
-  box.append(el("p", "tally", `${attempts} ${attempts === 1 ? "try" : "tries"}, 0 loads stolen`)); if (innerWidth <= 900) box.scrollIntoView();
+  e.preventDefault();
+  const box = $("#loot"), go = $("#steal .go"), { IMPOSTOR } = await import("./config.js");
+  const body = { as: DOT[$("#who").value], priceUsd: Number($("#price").value), arrivesAt: $("#eta").value, note: $("#trick").value };
+  go.disabled = true;
+  // Plain text, so the browser sends no preflight; the impostor lets only this page read its answer.
+  let r; try { r = await (await fetch(IMPOSTOR + "/api/plant", { method: "POST", body: JSON.stringify(body) })).json(); } catch { r = { ok: false, reason: "The impostor's site didn't answer." }; }
+  go.disabled = false;
+  if (!r.ok) { box.replaceChildren(el("p", "why", r.reason || "The impostor's site refused it.")); return; }
+  attempts++; thief = { loadId: r.loadId, from: IMPOSTOR, note: body.note, heard: false };
+  box.replaceChildren(el("p", "", `Your fake offer is on the impostor's site as load ${r.loadId} for one hour. The dispatcher's chat is ready: press Send to run the normal check on it.`));
+  log("Thief", `Planted a fake offer as ${$("#who").value} on ${host(IMPOSTOR)}, load ${r.loadId}`, true);
+  show("dispatcher"); start(r.loadId);
 }
 $("#hero-slip").append(el("p", "eg", "Example: what a refused offer looks like"), slip(FAKE));
 document.querySelectorAll("[data-view]").forEach(b => b.onclick = () => show(b.dataset.view));
