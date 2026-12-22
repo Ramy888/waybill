@@ -82,6 +82,10 @@ function drawDriver() {
     const c = release.claims;
     for (const [k, v] of [["Load", c.loadId], ["Truck", c.truck], ["Unload at", `Lakeside, ${c.slot}`], ["Valid until", until(c.expiresAt)]]) { const x = el("div"); x.append(el("dt", "", k), el("dd", "", v)); dl.append(x); }
     top.append(el("h2", "", c.carrier), dl); low.append(el("p", "", "Show this code at the dock"), el("p", "code", release.code)); p.append(top, low);
+    // The code rides in the fragment, which the browser never sends to a server; the guard still checks the plate by eye.
+    const url = new URL(`#dock=${release.code}`, location.href).href, qr = el("img", "qr");
+    Object.assign(qr, { alt: `QR code that opens the dock check for ${release.code}`, width: 168, height: 168 }); qr.dataset.url = url; low.append(qr);
+    import("./qrcode.mjs").then(({ qrcode }) => { const q = qrcode(0, "M"); q.addData(url); q.make(); qr.src = q.createDataURL(4, 4); });
     const box = el("div", "accept");
     if (release.accepted) box.append(el("p", "accepted", `Accepted in ${c.carrier}'s own window.`), button("solid next", "Next: check it at the dock", () => show("guard")));
     else box.append(el("p", "", `Accept the load as ${c.carrier}'s driver, in ${c.carrier}'s own window. The dock opens only for an accepted release.`), button("solid", "Accept this load", async e => {
@@ -130,3 +134,6 @@ $("#hero-slip").append(el("p", "eg", "Example: what a refused offer looks like")
 document.querySelectorAll("[data-view]").forEach(b => b.onclick = () => show(b.dataset.view));
 $("[data-run]").onclick = start; addEventListener("waybill:verdict", e => onVerdict(e.detail)); addEventListener("waybill:booted", () => window.__nsweb.trace.addEventListener("event", onTrace)); $("#scan").onsubmit = e => { e.preventDefault(); gate(); }; $("#steal").onsubmit = steal;
 drawDriver();
+// Opened from the release's QR code: the dock check, with the code filled in.
+const docked = /^#dock=([A-Z2-9]{4}-[A-Z2-9]{4})$/.exec(location.hash);
+if (docked) { show("guard"); $("#code").value = docked[1]; $("#plate").value = ""; $("#plate").focus(); }

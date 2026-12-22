@@ -174,3 +174,4 @@ footer p{max-width:70ch}
 .accepted{font-weight:600;color:var(--go,#0b6e3f)}
 .window-prompt .ns-consent-actions button{min-height:46px;padding:10px 18px;border-radius:4px;font:600 1rem var(--body,inherit);border:2px solid var(--carbon);background:var(--carbon);color:#fff;box-shadow:none}
 .window-prompt .ns-consent-actions button.plain{background:#fff;color:var(--carbon)}
+.pass .qr{display:block;margin:12px 0 4px;background:#fff;padding:6px;image-rendering:pixelated}

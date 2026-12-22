@@ -84,6 +84,8 @@ test("whole desk flow: check, approve, driver, dock; the visitor's AI key never 
     assert.match(await wait(run, `document.querySelector("#log").innerText`), /Moved L-4471 to the 12:00 slot/);
     const driver = await wait(run, `document.querySelector("#driver").innerText`);
     assert.match(driver, /PF-212/); assert.match(driver, /Lakeside, 12:00/); assert.match(driver, /[A-Z2-9]{4}-[A-Z2-9]{4}/);
+    const qr = JSON.parse(await wait(run, until(`document.querySelector("#driver .qr")?.src.startsWith("data:image/gif")`, `JSON.stringify({ url: document.querySelector("#driver .qr").dataset.url, code: document.querySelector("#driver .code").textContent })`)));
+    assert.equal(qr.url, `${SITES.desk.origin}/#dock=${qr.code}`);
     assert.match(await acceptAsDriver(run), /Accept a load[\s\S]*PF-212/);
     assert.match(await wait(run, until(`document.querySelector("#driver .accepted")`, `document.querySelector("#driver").innerText`)), /Accepted in Prairie Fern Transport LLC's own window/);
     await wait(run, `(show("guard"), 1)`);
@@ -144,5 +146,13 @@ test("the whole story twice in a row, fresh browsers, same servers", { timeout: 
       const opened = await wait(run, `([...document.querySelectorAll("#tries button")][0].click(), ${until(`document.querySelector("#gate .what")`, `document.querySelector("#gate").innerText`)})`);
       assert.match(opened, /Open the door/, `run ${i + 1}`);
     });
+  });
+});
+
+test("the release's QR link opens the dock check with the code filled in, and the plate left for the guard", { timeout: 60e3 }, async () => {
+  await withDesk({}, [], async run => {
+    await run.open(SITES.desk.origin + "/#dock=ABCD-2345");
+    const v = JSON.parse(await wait(run, until(`!document.querySelector('[data-panel="guard"]').hidden`, `JSON.stringify({ code: document.querySelector("#code").value, plate: document.querySelector("#plate").value })`)));
+    assert.deepEqual(v, { code: "ABCD-2345", plate: "" });
   });
 });

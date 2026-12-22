@@ -56,4 +56,6 @@ The router keeps keys out of the browser. Otari models bill real money, so they 
 
 ## Credits
 
+- `src/desk/qrcode.mjs`: qrcode-generator 2.0.4 by Kazuhiko Arase, MIT license (header kept in the file).
+
 The browser runtime (copied into `dist/` at build time) and `src/assistant.css` come from [cognizant-ai-labs/agentic-web](https://github.com/cognizant-ai-labs/agentic-web), under the Apache License 2.0.
