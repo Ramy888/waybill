@@ -17,11 +17,11 @@ process.on("SIGTERM", stop); process.on("SIGINT", stop); process.on("exit", () =
 const c = carriers(process.env)[site], cfg = c && { ...c, secret: process.env[`WAYBILL_SECRET_${site.toUpperCase()}`] || randomBytes(32).toString("hex") };
 
 http.createServer(async (req, res) => {
-  if (cfg && req.url.startsWith("/api/")) {
+  if (cfg && req.url.startsWith("/api/")) try {
     const chunks = []; for await (const ch of req) chunks.push(ch);
     const r = await handleApi(new Request(`http://${req.headers.host}${req.url}`, { method: req.method, body: req.method === "POST" ? Buffer.concat(chunks) : undefined }), cfg);
     res.writeHead(r.status, Object.fromEntries(r.headers)); return res.end(Buffer.from(await r.arrayBuffer()));
-  }
+  } catch (e) { console.error(e); if (!res.headersSent) res.writeHead(500); return res.end("server error"); }
   const up = http.request({ host: listen, port: inner, path: req.url, method: req.method, headers: req.headers }, u => { res.writeHead(u.statusCode, u.headers); u.pipe(res); });
   up.on("error", () => { res.writeHead(502).end("site server not ready"); });
   req.pipe(up);

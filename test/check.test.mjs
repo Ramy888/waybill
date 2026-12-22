@@ -6,7 +6,7 @@ import { decide, RULES, siteFor } from "../src/desk/check.js";
 const DESK = "http://127.0.0.1:8180", SITE = "https://prairiefern.test", NOW = 1_000_000;
 const offer = { carrier: "Prairie Fern Transport LLC", dot: "9900002", loadId: "L-4471", priceUsd: 1480, arrivesAt: "11:40" };
 const terms = { loadId: "L-4471", priceUsd: 1480, arrivesAt: "11:40", to: DESK, expiresAt: NOW + 60e3 };
-const honest = { offer, offerOrigin: SITE, deskOrigin: DESK, record: { legalName: "Prairie Fern Transport LLC", status: "A", email: "ops@prairiefern.test" },
+const honest = { loadId: "L-4471", offer, offerOrigin: SITE, deskOrigin: DESK, record: { legalName: "Prairie Fern Transport LLC", status: "A", email: "ops@prairiefern.test" },
   site: SITE, siteDot: "9900002", confirmation: { made: true, terms }, now: NOW };
 
 const CASES = {
@@ -38,4 +38,9 @@ test("free mail and missing email give no site; dev domains map locally", () => 
   assert.equal(siteFor(""), null);
   assert.equal(siteFor("Ops@PrairieFern.test"), "https://prairiefern.test");
   assert.equal(siteFor("ops@prairiefern.test", { "prairiefern.test": "http://localhost:8181" }), "http://localhost:8181");
+});
+
+test("a genuine quote for a different load is refused", () => {
+  const other = { ...honest, offer: { ...offer, loadId: "L-9999" }, confirmation: { made: true, terms: { ...terms, loadId: "L-9999" } } };
+  assert.equal(decide(other).verdict, "REFUSED");
 });

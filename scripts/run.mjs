@@ -20,9 +20,11 @@ async function cleanup() { try { client?.close(); } catch {} try { await chrome?
 for (const s of ["SIGINT", "SIGTERM"]) process.on(s, async () => { await cleanup(); process.exit(1); });
 const report = [];
 try {
-  for (const k of Object.keys(HOSTS)) kids.push(spawn("node", [path.join(here, "serve.mjs"), k], { stdio: ["ignore", "ignore", "inherit"] }));
+  // DOWN=impostor leaves a site off, to test a partner that never answers.
+  const down = (process.env.DOWN || "").split(","), up = Object.keys(HOSTS).filter(k => !down.includes(k));
+  for (const k of up) kids.push(spawn("node", [path.join(here, "serve.mjs"), k], { stdio: ["ignore", "ignore", "inherit"] }));
   kids.push(spawn("node", [path.join(here, "router.mjs")], { stdio: "inherit", env: { ...process.env, ROUTER_LOG: log } }));
-  for (const u of ["http://127.0.0.1:8180/", "http://localhost:8181/", "http://localhost:8182/", "http://[::1]:8183/", "http://localhost:8184/", "http://127.0.0.1:8190/v1/models"]) {
+  for (const u of [...up.map(k => `http://${HOSTS[k][0].includes(":") ? `[${HOSTS[k][0]}]` : HOSTS[k][0]}:${HOSTS[k][1]}/`), "http://127.0.0.1:8190/v1/models"]) {
     let ok = false; for (let i = 0; i < 50 && !ok; i++) { try { ok = (await fetch(u)).ok; } catch { await CdpClient.sleep(100); } } if (!ok) throw new Error("not up: " + u);
   }
   chrome = new Launcher(ChromeLauncher.locate(null), 9333, profile, path.join(out, "chrome.log")); await chrome.start(); client = await CdpClient.connect(9333);

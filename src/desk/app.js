@@ -16,7 +16,7 @@ function slip(o, state = "done") {
   top.append(dl, via("Sent from ", o.from));
   if (state === "waiting") low.append(el("p", "", `Asking ${o.home}…`));
   else {
-    low.append(el("q", "", o.ok ? "Yes, that's our offer." : o.confirmed === false ? "We didn't make this offer." : "Nobody asked the real company."), via(o.confirmed === null ? "Should have asked " : "Answered by ", o.home));
+    low.append(el("q", "", o.ok ? "Yes, that's our offer." : o.confirmed === true ? "We quoted this, but not through that site." : o.confirmed === false ? "We didn't make this offer." : "Nobody asked the real company."), via(o.confirmed === null ? "Should have asked " : "Answered by ", o.home));
     if (!o.ok) low.append(el("p", "why", o.reasons ? cap(o.reasons.join("; ")) : `The offer came from ${o.from}, but this company's own site is ${o.home}.`));
   }
   a.append(top, low);

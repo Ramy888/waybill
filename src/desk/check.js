@@ -1,5 +1,5 @@
 // The offer check: pure rules, no network, no DOM. The only place a verdict comes from.
-// Facts: offer (what the offering site said), offerOrigin (where it came from), deskOrigin,
+// Facts: loadId (the load the desk asked about), offer (what the offering site said), offerOrigin (where it came from), deskOrigin,
 // record (carrier register row or null), site (the company's own site from its email, or null),
 // siteDot (the DOT number that site's manifest claims), confirmation (the site's answer, or null
 // if it was not asked), now (ms).
@@ -25,10 +25,10 @@ export const RULES = [
   ["name", f => f.record && norm(f.record.legalName) !== norm(f.offer.carrier) ? `the offer names ${f.offer.carrier}, but USDOT ${f.offer.dot} belongs to ${f.record.legalName}` : null],
   ["no_site", f => f.record && !f.site ? "the company has no website of its own on record, so it can't be asked: call the number on the record" : null],
   ["origin", f => f.site && f.offerOrigin !== f.site ? `the offer came from ${host(f.offerOrigin)}, but this company's own site is ${host(f.site)}` : null],
-  ["not_asked", f => f.site && !f.confirmation ? "the company's own site was not asked" : null],
+  ["not_asked", f => f.site && !f.confirmation ? "the company's own site was not asked, or did not answer" : null],
   ["site_dot", f => f.confirmation && f.siteDot !== f.offer.dot ? `${host(f.site)} doesn't say it holds USDOT ${f.offer.dot}` : null],
   ["denied", f => f.confirmation && !made(f) ? `${f.record?.legalName ?? "the company"} says it didn't make this offer` : null],
-  ["terms", f => made(f) && (f.confirmation.terms.loadId !== f.offer.loadId || f.confirmation.terms.priceUsd !== f.offer.priceUsd || f.confirmation.terms.arrivesAt !== f.offer.arrivesAt)
+  ["terms", f => made(f) && (f.offer.loadId !== f.loadId || f.confirmation.terms.loadId !== f.loadId || f.confirmation.terms.priceUsd !== f.offer.priceUsd || f.confirmation.terms.arrivesAt !== f.offer.arrivesAt)
     ? "the price or terms differ from what the company quoted" : null],
   ["expired", f => made(f) && !(f.confirmation.terms.expiresAt > f.now) ? "the company's quote has expired" : null],
   ["quoted_to", f => made(f) && f.confirmation.terms.to !== f.deskOrigin ? `the company quoted this to ${host(f.confirmation.terms.to)}, not to this desk` : null],

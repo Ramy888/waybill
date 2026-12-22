@@ -22,7 +22,7 @@ async function check(offerSite) {
   const record = REGISTER[offer.dot], site = siteFor(record.email, DEV_DOMAINS);
   const confirmation = await post(site, "confirm", { quoteId: offer.quoteId });
   const siteDot = (await (await fetch(site + "/agent-manifest.json")).json()).waybill.usdot;
-  return decide({ offer, offerOrigin: SITES[offerSite].origin, deskOrigin: DESK, record, site, siteDot, confirmation, now: Date.now() });
+  return decide({ loadId: "L-4471", offer, offerOrigin: SITES[offerSite].origin, deskOrigin: DESK, record, site, siteDot, confirmation, now: Date.now() });
 }
 
 test("forged and genuine offers, over real servers", async () => {
@@ -56,4 +56,16 @@ test("quote ids: tampering and another carrier's secret fail; expiry is checked 
   assert.equal(await verify("s1", `${body}.${sig}.x`), null);
   const r = await handleApi(new Request("http://x/api/quote", { method: "POST", body: "x".repeat(3000) }), { secret: "s1", offers: {} });
   assert.equal(r.status, 400);
+});
+
+test("bodies that are not a JSON object get 400, not a crash", async () => {
+  for (const body of ["null", "[]", "3", '"x"']) {
+    const r = await handleApi(new Request("http://x/api/quote", { method: "POST", body }), { secret: "s1", offers: {} });
+    assert.equal(r.status, 400, body);
+  }
+});
+
+test("a relay whose source is down answers 502", async () => {
+  const r = await handleApi(new Request("http://x/api/quote", { method: "POST", body: "{}" }), { secret: "s1", relayFrom: "http://127.0.0.1:9" });
+  assert.equal(r.status, 502);
 });

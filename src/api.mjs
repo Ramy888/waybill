@@ -4,14 +4,14 @@
 // cfg: { secret, carrier, dot, offers: { [loadId]: { priceUsd, arrivesAt } }, relayFrom? }
 
 const enc = new TextEncoder();
-const b64u = bytes => Buffer.from(bytes).toString("base64url");
+// Web APIs only (no Buffer), so the same file runs in a Cloudflare Worker.
+const b64u = bytes => btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
+const unb64u = s => Uint8Array.from(atob(s.replaceAll("-", "+").replaceAll("_", "/")), c => c.charCodeAt(0));
 const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
 export const QUOTE_MINUTES = 30;
 
-async function mac(secret, text) {
-  const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  return b64u(new Uint8Array(await crypto.subtle.sign("HMAC", key, enc.encode(text))));
-}
+const key = (secret, use) => crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, [use]);
+async function mac(secret, text) { return b64u(new Uint8Array(await crypto.subtle.sign("HMAC", await key(secret, "sign"), enc.encode(text)))); }
 // A quote id carries its own terms and a MAC over them, so the carrier needs no database.
 export async function issue(secret, terms) {
   const body = b64u(enc.encode(JSON.stringify(terms)));
@@ -19,14 +19,19 @@ export async function issue(secret, terms) {
 }
 export async function verify(secret, quoteId) {
   const [body, sig, extra] = String(quoteId || "").split(".");
-  if (!body || !sig || extra !== undefined || sig !== await mac(secret, body)) return null;
-  try { return JSON.parse(Buffer.from(body, "base64url").toString("utf8")); } catch { return null; }
+  if (!body || !sig || extra !== undefined) return null;
+  try { // constant-time compare inside verify
+    if (!await crypto.subtle.verify("HMAC", await key(secret, "verify"), unb64u(sig), enc.encode(body))) return null;
+    return JSON.parse(new TextDecoder().decode(unb64u(body)));
+  } catch { return null; }
 }
 
 async function readJson(request) {
   const text = await request.text();
   if (text.length > 2048) throw new Error("too large");
-  return JSON.parse(text || "{}");
+  const body = JSON.parse(text || "{}");
+  if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("not an object");
+  return body;
 }
 
 export async function handleApi(request, cfg, now = Date.now()) {
@@ -38,8 +43,10 @@ export async function handleApi(request, cfg, now = Date.now()) {
   if (pathname === "/api/quote") {
     const loadId = String(body.loadId || ""), to = String(body.to || "");
     if (cfg.relayFrom) { // test impostor: pass on another carrier's genuine quote as its own
-      const r = await fetch(new URL("/api/quote", cfg.relayFrom), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ loadId, to }), redirect: "error" });
-      return json(r.status, await r.json());
+      try {
+        const r = await fetch(new URL("/api/quote", cfg.relayFrom), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ loadId, to }), redirect: "error" });
+        return json(r.status, await r.json());
+      } catch { return json(502, { error: "source did not answer" }); }
     }
     const o = cfg.offers?.[loadId];
     if (!o) return json(200, { ok: false, reason: "No offer for this load." });
