@@ -8,6 +8,7 @@ import path from "node:path";
 const ROOT = import.meta.dirname, SRC = path.join(ROOT, "src"), OUT = path.join(ROOT, "dist");
 const SKILL = path.join(ROOT, "../vendor/agentic-web/skills/agentify-website");
 
+import { DEMO_PATH } from "./src/demo.mjs";
 import { SITES, REGISTER, DEV_DOMAINS, OFFERED_BY, LOADS, SLOTS, WAREHOUSE, carriers } from "./src/world.mjs";
 export { SITES };
 const url = k => `${SITES[k].origin}/${SITES[k].net}`;
@@ -139,7 +140,9 @@ for (const [k, s] of Object.entries(SITES)) {
     ...(k === "desk" ? { link_labels: Object.fromEntries(["prairie", "impostor", "warehouse"].map(p => [url(p), SITES[p].label])) } : {}), tools: net });
   w("links.json", { version: 1, networks: { [s.net]: {} } });
   w("agent-manifest.json", { brand: s.label, networks: [{ name: s.net, front_man: front, hocon: `./${s.net}.network.json`, description: desc, tags: ["freight", "fictional"], sample_queries: QUERIES[k] }],
-    llm_router: { base_url: "https://api.otari.ai/api/v1", mock: false, byok_router: "https://api.otari.ai/api/v1" },
+    // The desk's default is its own scripted demo AI (labelled MOCK LLM by the runtime); a visitor's key goes to byok_router.
+    llm_router: k === "desk" ? { base_url: SITES.desk.origin + DEMO_PATH, mock: true, byok_router: "https://api.otari.ai/api/v1" }
+      : { base_url: "https://api.otari.ai/api/v1", mock: false, byok_router: "https://api.otari.ai/api/v1" },
     allowed_peers: k === "desk" ? ["prairie", "impostor", "warehouse", "harborline"].map(p => SITES[p].origin) : [], peer_policy: { mode: "closed", deny_origins: [] },
     agent_mcp: { protocol: "nsdeploy-agent-mcp/v1", network: s.net, front_man: front, available: false, reason: "Static bundle." },
     linking: { protocol: "nsdeploy-link/v1", exports: [{ network: s.net, front_man: front, aliases: [s.net], url: s.net }], imports: [], link_updates: { mode: "browser-local" } },

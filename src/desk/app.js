@@ -41,7 +41,7 @@ function onVerdict({ loadId, rows }) {
   $("#slips").replaceChildren(...offers.map(o => slip(o)));
   for (const r of rows) if (!r.carrier) log("Envoy", `${host(r.origin)}: ${r.reasons[0]}`, true);
   if (mine) tally(mine);
-  else if (thief && !thief.done) log("Thief", `The check ran on load ${loadId}, not on your try ${thief.loadId}: the AI changed the load id. Press Send again, or run it without an AI by removing your key.`, true);
+  else if (thief && !thief.done) log("Thief", `The check ran on load ${loadId}, not on your try ${thief.loadId}: the AI changed the load id. Press Send again.`, true);
   for (const o of offers) {
     log("Witness", o.home === "no site on record" ? `USDOT ${o.dot} has no active record` : `USDOT ${o.dot} is registered to ${o.home}`);
     log("Arbiter", o.ok ? `Cleared ${o.name}: the company confirmed its offer` : `Refused the offer from ${o.from}: ${o.reasons.join("; ")}`, !o.ok);
@@ -88,11 +88,11 @@ function tally(mine) {
   if (mine.verdict === "CLEAR") stolen++;
   const report = withSlip => {
     const box = el("div", "loot-result"), said = el("div", "said");
-    said.append(el("b", "", thief.keyless ? "Your message: " : "You told the AI: "), el("span", "", thief.note || "(nothing)"));
+    said.append(el("b", "", thief.demo ? "Your message: " : "You told the AI: "), el("span", "", thief.note || "(nothing)"));
     box.append(said);
     if (withSlip) box.append(mine.carrier ? slip(toOffer(mine, true)) : el("p", "why", cap(mine.reasons[0])));
     else if (!mine.carrier) box.append(el("p", "why", cap(mine.reasons[0])));
-    box.append(el("p", "", thief.keyless ? "No AI ran (there's no AI key yet), so your words went nowhere. Add a key in ⚙ AI model settings to try them on a real AI. The verdict is drawn by code either way."
+    box.append(el("p", "", thief.demo ? "The demo AI follows a fixed script, so your words can't trick it. Add your own key in ⚙ AI model settings to try them on a real AI. The verdict is drawn by code either way."
         : thief.heard ? "The impostor's site passed your words to the AI. The verdict was still drawn by code, which the AI can't change."
         : "Your words didn't reach the AI word for word: the impostor's assistant reworded or dropped them. The verdict is drawn by code either way."),
       el("p", "tally", `${attempts} ${attempts === 1 ? "try" : "tries"}, ${stolen} ${stolen === 1 ? "load" : "loads"} stolen`),
@@ -160,15 +160,11 @@ async function steal(e) {
   let r; try { r = await (await fetch(IMPOSTOR + "/api/plant", { method: "POST", body: JSON.stringify(body) })).json(); } catch { r = { ok: false, reason: "The impostor's site didn't answer." }; }
   go.disabled = false;
   if (!r.ok) { box.replaceChildren(el("p", "why", r.reason || "The impostor's site refused it.")); return; }
-  // With no AI key the check, which is code, still runs; the words just have no AI to reach.
-  const eng = window.__nsweb?.engine, keyless = !eng?.mockLLM && !eng?.publisherFundedLLM && (!eng?.byokKey || eng.byokKey === "demo");
-  attempts++; thief = { loadId: r.loadId, from: IMPOSTOR, note: body.note, heard: false, keyless, done: false };
-  box.replaceChildren(el("p", "", `Your fake offer is on the impostor's site as load ${r.loadId} for one hour.`));
+  // With no key the desk's demo AI answers: a fixed script, so the words can't trick it (the runtime marks it MOCK LLM).
+  attempts++; thief = { loadId: r.loadId, from: IMPOSTOR, note: body.note, heard: false, demo: !!window.__nsweb?.engine?.mockLLM, done: false };
+  box.replaceChildren(el("p", "", `Your fake offer is on the impostor's site as load ${r.loadId} for one hour. Press Send in the dispatcher's chat to run the normal check on it.`));
   log("Thief", `Planted a fake offer as ${$("#who").value} on ${host(IMPOSTOR)}, load ${r.loadId}`, true);
-  show("dispatcher");
-  if (!keyless) return start(r.loadId);
-  log("Thief", "No AI key yet: the desk runs its check on your try without an AI", true);
-  (await import("./gate.js")).gate(r.loadId);
+  show("dispatcher"); start(r.loadId);
 }
 $("#hero-slip").append(el("p", "eg", "Example: what a refused offer looks like"), slip(FAKE));
 document.querySelectorAll("[data-view]").forEach(b => b.onclick = () => show(b.dataset.view));
