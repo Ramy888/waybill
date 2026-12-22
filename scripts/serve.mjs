@@ -6,8 +6,8 @@ import { randomBytes } from "node:crypto";
 import path from "node:path";
 import { appendFileSync } from "node:fs";
 import { handleApi } from "../src/api.mjs";
-import { handleDesk, newKeys } from "../src/release.mjs";
-import { SITES, REGISTER, DEV_DOMAINS, carriers } from "../src/world.mjs";
+import { handleDesk, newKeys, memoryStore } from "../src/release.mjs";
+import { SITES, REGISTER, DEV_DOMAINS, LOADS, carriers } from "../src/world.mjs";
 
 const here = import.meta.dirname, site = process.argv[2], { hostname, port } = new URL(SITES[site].origin);
 const host = hostname.replace(/^\[|\]$/g, ""), listen = host === "localhost" ? "127.0.0.1" : host, inner = Number(port) + 1000;
@@ -24,9 +24,7 @@ async function deskKeys() {
   const alg = { name: "ECDSA", namedCurve: "P-256" }, { d, ...pub } = jwk;
   return { privateKey: await crypto.subtle.importKey("jwk", jwk, alg, false, ["sign"]), publicKey: await crypto.subtle.importKey("jwk", { ...pub, key_ops: ["verify"] }, alg, true, ["verify"]) };
 }
-const releases = new Map();
-const desk = site === "desk" && { deskOrigin: SITES.desk.origin, register: REGISTER, devDomains: DEV_DOMAINS, keys: await deskKeys(),
-  store: { get: async k => releases.get(k), set: async (k, v) => { releases.set(k, v); } } };
+const desk = site === "desk" && { deskOrigin: SITES.desk.origin, register: REGISTER, devDomains: DEV_DOMAINS, loads: LOADS, keys: await deskKeys(), store: memoryStore() };
 const handler = desk ? r => handleDesk(r, desk) : cfg ? r => handleApi(r, cfg) : null;
 // WAYBILL_REQUEST_LOG records every request the desk's server gets, for the test that the visitor's AI key never arrives.
 const logReq = (req, body) => process.env.WAYBILL_REQUEST_LOG && appendFileSync(process.env.WAYBILL_REQUEST_LOG, JSON.stringify({ site, url: req.url, headers: req.headers, body: body?.toString() }) + "\n");

@@ -37,7 +37,9 @@ The server only fetches https addresses on public host names, with no redirects,
 Security notes:
 - A thief who relays a genuine quote and then edits the page can at most get a release for the real company's own truck. It doesn't open the door for theirs.
 - The visitor's AI key never reaches our servers; a browser test sets a marker key and checks every request. On loopback hosts only, the sponsor runtime keeps the key in a cookie so local ports share settings; a deployed https site never sets it, and our servers never read cookies.
-- Locally, releases live in memory; the deployed desk needs durable storage for the used-once check.
+- The dock code is checked by the desk's server, which holds the signed release behind it. A newer release for a load voids the older ones, and a code opens the door once, even when scanned twice at the same moment.
+- The server signs only for the sample loads, and only when the DOT number in the register is the one the carrier's own quote states and the quote names a truck.
+- Locally, releases live in memory. Deployed, the used-once check needs storage that checks and marks in one step (a Durable Object or a conditional update), not KV.
 
 Work in progress: the driver, dock guard and "Try to steal this load" views still use sample data.
 

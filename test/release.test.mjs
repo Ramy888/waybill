@@ -3,16 +3,16 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import path from "node:path";
-import { handleDesk, newKeys, open, sign, allowed, RELEASE_HOURS } from "../src/release.mjs";
-import { SITES, REGISTER, DEV_DOMAINS } from "../src/world.mjs";
+import { handleDesk, newKeys, open, sign, allowed, memoryStore, RELEASE_HOURS } from "../src/release.mjs";
+import { SITES, REGISTER, DEV_DOMAINS, LOADS } from "../src/world.mjs";
 
 const here = import.meta.dirname;
 async function world(env = {}, devDomains = DEV_DOMAINS) {
   const kids = ["prairie", "harborline", "impostor"].map(k => spawn("node", [path.join(here, "../scripts/serve.mjs"), k], { env: { ...process.env, ...env }, stdio: "ignore" }));
   for (const k of ["prairie", "harborline", "impostor"]) for (let i = 0; i < 80; i++) { try { await fetch(SITES[k].origin + "/agent-manifest.json"); break; } catch { await new Promise(r => setTimeout(r, 100)); } }
-  const map = new Map(), cfg = { deskOrigin: SITES.desk.origin, register: REGISTER, devDomains, keys: await newKeys(), store: { get: async k => map.get(k), set: async (k, v) => { map.set(k, v); } } };
+  const store = memoryStore(), cfg = { deskOrigin: SITES.desk.origin, register: REGISTER, devDomains, loads: LOADS, keys: await newKeys(), store };
   const call = async (route, body, now) => { const r = await handleDesk(new Request("http://desk/api/" + route, { method: "POST", body: JSON.stringify(body) }), cfg, now); return { status: r.status, ...(await r.json()) }; };
-  return { cfg, map, call, stop: () => Promise.all(kids.map(c => new Promise(r => { c.once("exit", r); c.kill(); }))) };
+  return { cfg, store, call, stop: () => Promise.all(kids.map(c => new Promise(r => { c.once("exit", r); c.kill(); }))) };
 }
 
 test("release: signed for the carrier's own truck; admitted once; wrong truck, edits, expiry and replays refused", async () => {
@@ -33,12 +33,13 @@ test("release: signed for the carrier's own truck; admitted once; wrong truck, e
     // an edited release: new terms, old signature
     const r2 = await w.call("release", { loadId: "L-4471", dot: "9900002" }), [, sig] = r2.token.split(".");
     const forged = Buffer.from(JSON.stringify({ ...r2.claims, truck: "HF-07" })).toString("base64url");
-    w.map.set(r2.code, { token: `${forged}.${sig}`, usedAt: null });
+    await w.store.set(r2.code, { token: `${forged}.${sig}`, usedAt: null });
     assert.match((await w.call("admit", { code: r2.code, truck: "HF-07" })).reason, /never issued, or it was changed/);
     assert.equal(await open(w.cfg.keys.publicKey, await sign((await newKeys()).privateKey, r2.claims)), null, "another key's signature fails");
 
     assert.equal((await w.call("release", { loadId: "L-4471", dot: "1234567" })).released, false);
     assert.equal((await w.call("release", { loadId: "L-9999", dot: "9900002" })).released, false);
+    assert.equal(r.claims.truck, r.claims.truck.toUpperCase());
   } finally { await w.stop(); }
 });
 
@@ -62,9 +63,53 @@ test("without the local map, the server refuses loopback and non-https addresses
 });
 
 test("bad bodies and methods", async () => {
-  const cfg = { keys: await newKeys(), store: { get: async () => null, set: async () => {} }, register: {}, devDomains: {} };
+  const cfg = { keys: await newKeys(), store: memoryStore(), register: {}, devDomains: {} };
   for (const body of ["null", "[]", "x", "{".repeat(3000)]) assert.equal((await handleDesk(new Request("http://d/api/release", { method: "POST", body }), cfg)).status, 400);
   assert.equal((await handleDesk(new Request("http://d/api/release"), cfg)).status, 405);
   assert.equal((await handleDesk(new Request("http://d/api/release-key"), cfg)).status, 200);
   assert.equal(await handleDesk(new Request("http://d/index.html"), cfg), null);
+});
+
+test("two dock checks at the same moment open the door once; a newer release voids the older one", async () => {
+  const w = await world();
+  try {
+    const r = await w.call("release", { loadId: "L-4471", dot: "9900002" });
+    const both = await Promise.all([w.call("admit", { code: r.code, truck: "PF-212" }), w.call("admit", { code: r.code, truck: "PF-212" })]);
+    assert.equal(both.filter(x => x.admit).length, 1);
+    const old = await w.call("release", { loadId: "L-4471", dot: "9900002" }), fresh = await w.call("release", { loadId: "L-4471", dot: "9900002" });
+    assert.match((await w.call("admit", { code: old.code, truck: "PF-212" })).reason, /replaced by a newer release/);
+    assert.equal((await w.call("admit", { code: fresh.code, truck: "PF-212" })).admit, true);
+  } finally { await w.stop(); }
+});
+
+test("the register's DOT must be the one the carrier's own quote states; no truck, no release; only known loads", async () => {
+  const w = await world();
+  try {
+    w.cfg.register = { ...REGISTER, "9900003": { ...REGISTER["9900002"] } }; // same company and site, different number
+    assert.equal((await w.call("release", { loadId: "L-4471", dot: "9900003" })).released, false);
+    assert.equal((await w.call("release", { loadId: "L-1234", dot: "9900002" })).status, 403);
+  } finally { await w.stop(); }
+});
+
+test("a quote with no truck gets no release", async () => {
+  const real = globalThis.fetch, site = "http://localhost:8181";
+  globalThis.fetch = async url => {
+    const p = new URL(url).pathname, body = p === "/api/quote" ? { carrier: "Prairie Fern Transport LLC", dot: "9900002", loadId: "L-4471", priceUsd: 1, arrivesAt: "11:40", quoteId: "q" }
+      : p === "/api/confirm" ? { made: true, terms: { loadId: "L-4471", priceUsd: 1, arrivesAt: "11:40", to: SITES.desk.origin, expiresAt: Date.now() + 6e4 } } : { waybill: { usdot: "9900002" } };
+    return new Response(JSON.stringify(body));
+  };
+  try {
+    const cfg = { deskOrigin: SITES.desk.origin, register: REGISTER, devDomains: { "prairiefern.test": site }, loads: LOADS, keys: await newKeys(), store: memoryStore() };
+    const r = await (await handleDesk(new Request("http://d/api/release", { method: "POST", body: JSON.stringify({ loadId: "L-4471", dot: "9900002" }) }), cfg)).json();
+    assert.deepEqual(r, { released: false, reasons: ["the company's quote names no truck"] });
+  } finally { globalThis.fetch = real; }
+});
+
+test("the desk server signs with WAYBILL_RELEASE_KEY when it is set, and publishes only the public half", async () => {
+  const k = await crypto.subtle.exportKey("jwk", (await newKeys()).privateKey);
+  const kid = spawn("node", [path.join(here, "../scripts/serve.mjs"), "desk"], { env: { ...process.env, WAYBILL_RELEASE_KEY: JSON.stringify(k) }, stdio: "ignore" });
+  try {
+    let pub; for (let i = 0; i < 80 && !pub; i++) { try { pub = await (await fetch(SITES.desk.origin + "/api/release-key")).json(); } catch { await new Promise(r => setTimeout(r, 100)); } }
+    assert.equal(pub.x, k.x); assert.equal(pub.y, k.y); assert.equal(pub.d, undefined);
+  } finally { await new Promise(r => { kid.once("exit", r); kid.kill(); }); }
 });

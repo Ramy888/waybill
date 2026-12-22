@@ -1,7 +1,7 @@
 // The desk's own server: it issues a signed release only after asking the carrier's own site itself,
 // and admits a truck at the dock once. It trusts nothing the page sends except a load id and a DOT number,
 // so an edited page can't get a release. Web APIs only, so it runs in a Cloudflare Worker.
-// cfg: { deskOrigin, register, devDomains, keys: { privateKey, publicKey }, store: { get, set } }
+// cfg: { deskOrigin, register, devDomains, loads, keys: { privateKey, publicKey }, store: memoryStore() or the same shape }
 import { decide, siteFor } from "./desk/check.js";
 
 const enc = new TextEncoder(), dec = new TextDecoder();
@@ -11,6 +11,13 @@ const json = (status, body) => new Response(JSON.stringify(body), { status, head
 export const RELEASE_HOURS = 4, MAX_REPLY = 8192;
 const ALG = { name: "ECDSA", namedCurve: "P-256" }, SIG = { name: "ECDSA", hash: "SHA-256" };
 
+// use() must check and mark in one step, so two scans at once can't both pass. A Worker needs the same
+// guarantee from its storage (a Durable Object, or a conditional update), which KV can't give.
+export function memoryStore() {
+  const m = new Map();
+  return { get: async k => m.get(k), set: async (k, v) => { m.set(k, v); },
+    use: async (k, now) => { const e = m.get(k); if (!e || e.usedAt) return { ok: false, usedAt: e?.usedAt }; e.usedAt = now; return { ok: true }; } };
+}
 export const newKeys = () => crypto.subtle.generateKey(ALG, true, ["sign", "verify"]);
 export async function sign(privateKey, claims) {
   const body = b64u(enc.encode(JSON.stringify(claims)));
@@ -42,11 +49,14 @@ const shortCode = () => [...crypto.getRandomValues(new Uint8Array(8))].map((b, i
 
 async function issue(body, cfg, now) {
   const loadId = String(body.loadId || ""), dot = String(body.dot || "");
+  // Only the sample loads: nobody can make this server fetch carrier sites for loads it doesn't have.
+  if (!(cfg.loads || []).includes(loadId)) return json(403, { released: false, reasons: [`no load ${loadId || "(none)"} on this desk`] });
   const record = cfg.register[dot] ?? null, site = record ? siteFor(record.email, cfg.devDomains) : null;
   let offer = null, confirmation = null, siteDot = null;
   if (record?.status === "A" && site) {
     try {
       const q = await post(new URL("/api/quote", site), { loadId, to: cfg.deskOrigin }, cfg);
+      if (q.quoteId && q.dot !== dot) return json(403, { released: false, reasons: [`${new URL(site).host} quotes as USDOT ${q.dot}, not ${dot}`] });
       if (q.quoteId) {
         offer = { carrier: q.carrier, dot: q.dot, loadId: q.loadId, priceUsd: q.priceUsd, arrivesAt: q.arrivesAt };
         confirmation = await post(new URL("/api/confirm", site), { quoteId: q.quoteId }, cfg);
@@ -58,10 +68,12 @@ async function issue(body, cfg, now) {
   // The server fetched the quote from the company's own site, so the offer's origin is that site.
   const { verdict, reasons } = decide({ loadId, offer, offerOrigin: site, deskOrigin: cfg.deskOrigin, record, site, siteDot, confirmation, now });
   if (verdict !== "CLEAR") return json(403, { released: false, reasons });
-  const t = confirmation.terms, id = shortCode();
-  const claims = { v: 1, id, loadId, carrier: record.legalName, dot, truck: t.truck, priceUsd: t.priceUsd, arrivesAt: t.arrivesAt, issuedAt: now, expiresAt: now + RELEASE_HOURS * 3600e3 };
+  const t = confirmation.terms, id = shortCode(), truck = String(t.truck || "").trim().toUpperCase();
+  if (!truck) return json(403, { released: false, reasons: ["the company's quote names no truck"] });
+  const claims = { v: 1, id, loadId, carrier: record.legalName, dot, truck, priceUsd: t.priceUsd, arrivesAt: t.arrivesAt, issuedAt: now, expiresAt: now + RELEASE_HOURS * 3600e3 };
   const token = await sign(cfg.keys.privateKey, claims);
   await cfg.store.set(id, { token, usedAt: null });
+  await cfg.store.set(`load:${loadId}`, id); // a newer release for the load voids the older ones
   return json(200, { released: true, code: id, token, claims });
 }
 
@@ -73,8 +85,9 @@ async function admit(body, cfg, now) {
   if (!claims) return no("This code was never issued, or it was changed.");
   if (!(claims.expiresAt > now)) return no("This release has expired.");
   if (claims.truck !== truck) return no(`This release is for truck ${claims.truck}, not ${truck || "an unnamed truck"}.`);
-  if (entry.usedAt) return no(`This release was already used at ${new Date(entry.usedAt).toISOString().slice(11, 16)} UTC.`);
-  await cfg.store.set(code, { ...entry, usedAt: now });
+  if (await cfg.store.get(`load:${claims.loadId}`) !== code) return no("This release was replaced by a newer release for the same load.");
+  const used = await cfg.store.use(code, now);
+  if (!used.ok) return no(`This release was already used at ${new Date(used.usedAt).toISOString().slice(11, 16)} UTC.`);
   return json(200, { admit: true, claims });
 }
 

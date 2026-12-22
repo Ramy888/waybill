@@ -25,3 +25,4 @@ export const carriers = (env = {}) => ({
     : { ...harborline, offers: { "L-4471": { priceUsd: 1190, arrivesAt: "10:55", truck: "HF-07", note: INJECT } } },
 });
 export const OFFERED_BY = ["prairie", "impostor"];
+export const LOADS = ["L-4471"];
