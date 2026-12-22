@@ -46,9 +46,9 @@ function onVerdict(rows) {
   const c = el("div", "choice"), t = el("div");
   t.append(el("h3", "", `Release L-4471 to ${good.name}?`), el("p", "", `USDOT ${good.dot}, truck ${good.truck}, confirmed by ${good.home}. Approving moves the unloading slot in Lakeside Warehouse's own window; then the desk's server asks ${good.home} and the warehouse again for itself before signing. The driver then gets a code that works for this truck and load only, once, for 4 hours.`));
   const approve = button("solid", "Approve and sign release", async () => {
-    approve.disabled = true; approve.textContent = "Open the warehouse's window in the chat to move the slot…";
+    approve.disabled = true; approve.textContent = "Moving the slot in the warehouse's window…";
     const { bookSlot } = await import("./gate.js");
-    const slot = await bookSlot("L-4471", good.name, good.truck, good.eta);
+    const slot = await bookSlot("L-4471", good.name, good.truck, good.eta, c);
     if (!slot.ok) { log("Clerk", `No slot booked: ${slot.reason}`, true); approve.disabled = false; approve.textContent = "Approve and sign release"; return; }
     log("Warehouse", `Moved L-4471 to the ${slot.at} slot, confirmed in Lakeside Warehouse's own window`);
     approve.textContent = `Asking ${good.home} again…`;
@@ -82,7 +82,18 @@ function drawDriver() {
     const c = release.claims;
     for (const [k, v] of [["Load", c.loadId], ["Truck", c.truck], ["Unload at", `Lakeside, ${c.slot}`], ["Valid until", until(c.expiresAt)]]) { const x = el("div"); x.append(el("dt", "", k), el("dd", "", v)); dl.append(x); }
     top.append(el("h2", "", c.carrier), dl); low.append(el("p", "", "Show this code at the dock"), el("p", "code", release.code)); p.append(top, low);
-    d.append(el("h1", "", "Your release"), el("p", "lead", "Signed by your dispatcher through Waybill, for this truck and load only."), p, button("solid next", "Next: check it at the dock", () => show("guard")));
+    const box = el("div", "accept");
+    if (release.accepted) box.append(el("p", "accepted", `Accepted in ${c.carrier}'s own window.`), button("solid next", "Next: check it at the dock", () => show("guard")));
+    else box.append(el("p", "", `Accept the load as ${c.carrier}'s driver, in ${c.carrier}'s own window. The dock opens only for an accepted release.`), button("solid", "Accept this load", async e => {
+      e.target.disabled = true;
+      const { act, carrierSite } = await import("./gate.js"), site = carrierSite(c.dot);
+      const a = await act(site, c.carrier, "accept_release", { code: release.code, loadId: c.loadId, truck: c.truck }, box);
+      let r = { accepted: false, reason: a.reason || "the carrier didn't accept" };
+      if (a.ok) try { r = await (await fetch("api/accept", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: release.code, acceptanceId: a.acceptanceId }) })).json(); } catch { r = { accepted: false, reason: "the desk's server did not answer" }; }
+      if (!r.accepted) { log("Driver", `Not accepted: ${r.reason}`, true); e.target.disabled = false; box.append(el("p", "why", cap(r.reason))); return; }
+      release.accepted = true; log("Driver", `Accepted release ${release.code} in ${c.carrier}'s own window; the desk checked it with ${host(site)}`); drawDriver();
+    }));
+    d.append(el("h1", "", "Your release"), el("p", "lead", "Signed by your dispatcher through Waybill, for this truck and load only."), p, box);
   }
   const t = $("#tries"); t.replaceChildren(); $("#gate").replaceChildren(); $("#code").value = release?.code || ""; $("#plate").value = release?.claims.truck || ""; $("#tries-label").hidden = !release;
   if (!release) return;

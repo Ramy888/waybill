@@ -55,6 +55,15 @@ export async function handleApi(request, cfg, now = Date.now()) {
     // A forging site has no real secret: its ids never verify at the company it names.
     return json(200, { carrier: cfg.carrier, dot: cfg.dot, loadId, priceUsd: o.priceUsd, arrivesAt: o.arrivesAt, truck: o.truck, quoteId: await issue(cfg.secret, terms), ...(o.note ? { note: o.note } : {}) });
   }
+  if (pathname === "/api/accept") { // the carrier's window posts this after its driver confirms
+    const t = { kind: "acceptance", code: String(body.code || "").slice(0, 12), loadId: String(body.loadId || "").slice(0, 20), truck: String(body.truck || "").trim().toUpperCase().slice(0, 12), to: String(body.to || ""), at: now };
+    if (!t.code || !t.loadId || !t.truck) return json(400, { ok: false, reason: "Missing release details." });
+    return json(200, { ok: true, acceptanceId: await issue(cfg.secret, t) });
+  }
+  if (pathname === "/api/acceptance-check") {
+    const terms = await verify(cfg.secret, body.acceptanceId, "acceptance");
+    return json(200, terms ? { accepted: true, terms } : { accepted: false });
+  }
   if (pathname === "/api/confirm") {
     const terms = await verify(cfg.secret, body.quoteId, "quote");
     return json(200, terms ? { made: true, terms } : { made: false });

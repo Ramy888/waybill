@@ -17,7 +17,13 @@ async function world(env = {}, devDomains = DEV_DOMAINS) {
   const book = async (over = {}) => (await (await fetch(SITES.warehouse.origin + "/api/move", { method: "POST", body: JSON.stringify({ loadId: "L-4471", at: "12:00", carrier: "Prairie Fern Transport LLC", truck: "PF-212", to: SITES.desk.origin, ...over }) })).json()).bookingId;
   const call = async (route, body, now) => {
     if (route === "release" && !("bookingId" in body) && REGISTER[body.dot]) body = { ...body, bookingId: await book({ carrier: REGISTER[body.dot].legalName, truck: TRUCK[body.dot] }) }; const r = await handleDesk(new Request("http://desk/api/" + route, { method: "POST", body: JSON.stringify(body) }), cfg, now); return { status: r.status, ...(await r.json()) }; };
-  return { cfg, store, call, book, stop: () => Promise.all(kids.map(c => new Promise(r => { c.once("exit", r); c.kill(); }))) };
+  // What the carrier's window posts after its driver confirms, then what the desk page sends on.
+  const accept = async (r, over = {}) => {
+    const site = siteFor(REGISTER[r.claims.dot].email, devDomains);
+    const a = await (await fetch(site + "/api/accept", { method: "POST", body: JSON.stringify({ code: r.code, loadId: r.claims.loadId, truck: r.claims.truck, to: SITES.desk.origin, ...over }) })).json();
+    return call("accept", { code: r.code, acceptanceId: a.acceptanceId });
+  };
+  return { cfg, store, call, book, accept, stop: () => Promise.all(kids.map(c => new Promise(r => { c.once("exit", r); c.kill(); }))) };
 }
 
 test("release: signed for the carrier's own truck; admitted once; wrong truck, edits, expiry and replays refused", async () => {
@@ -28,6 +34,8 @@ test("release: signed for the carrier's own truck; admitted once; wrong truck, e
     assert.equal(r.claims.truck, "PF-212"); assert.equal(r.claims.carrier, "Prairie Fern Transport LLC");
     assert.deepEqual(await open(w.cfg.keys.publicKey, r.token), r.claims);
     assert.match(r.code, /^[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+    assert.match((await w.call("admit", { code: r.code, truck: "PF-212" })).reason, /hasn't accepted this release yet/);
+    assert.equal((await w.accept(r)).accepted, true);
 
     assert.match((await w.call("admit", { code: r.code, truck: "HF-07" })).reason, /for truck PF-212/);
     assert.match((await w.call("admit", { code: "AAAA-BBBB", truck: "PF-212" })).reason, /never issued/);
@@ -80,10 +88,12 @@ test("two dock checks at the same moment open the door once; a newer release voi
   const w = await world();
   try {
     const r = await w.call("release", { loadId: "L-4471", dot: "9900002" });
+    await w.accept(r);
     const both = await Promise.all([w.call("admit", { code: r.code, truck: "PF-212" }), w.call("admit", { code: r.code, truck: "PF-212" })]);
     assert.equal(both.filter(x => x.admit).length, 1);
     const old = await w.call("release", { loadId: "L-4471", dot: "9900002" }), fresh = await w.call("release", { loadId: "L-4471", dot: "9900002" });
     assert.match((await w.call("admit", { code: old.code, truck: "PF-212" })).reason, /replaced by a newer release/);
+    await w.accept(old); await w.accept(fresh);
     assert.equal((await w.call("admit", { code: fresh.code, truck: "PF-212" })).admit, true);
   } finally { await w.stop(); }
 });
@@ -135,5 +145,22 @@ test("no release without a booking the warehouse itself confirms, for this load,
     assert.equal(ok.released, true); assert.equal(ok.claims.slot, "12:00");
     const bad = await (await fetch(SITES.warehouse.origin + "/api/move", { method: "POST", body: JSON.stringify({ loadId: "L-4471", at: "09:00", carrier: "x", truck: "y" }) })).json();
     assert.equal(bad.ok, false);
+  } finally { await w.stop(); }
+});
+
+test("an acceptance counts only when the carrier's own site confirms it, for this code, load, truck and desk", async () => {
+  const w = await world();
+  try {
+    const r = await w.call("release", { loadId: "L-4471", dot: "9900002" });
+    assert.equal((await w.accept(r, { truck: "HF-07" })).accepted, false);
+    assert.equal((await w.accept(r, { to: "https://other-desk.example" })).accepted, false);
+    assert.equal((await w.accept(r, { code: "AAAA-BBBB" })).accepted, false);
+    assert.equal((await w.call("accept", { code: r.code, acceptanceId: "forged.id" })).accepted, false);
+    // an acceptance signed by another carrier's site (Harborline) is not Prairie Fern's
+    const other = await (await fetch(SITES.harborline.origin + "/api/accept", { method: "POST", body: JSON.stringify({ code: r.code, loadId: "L-4471", truck: "PF-212", to: SITES.desk.origin }) })).json();
+    assert.equal((await w.call("accept", { code: r.code, acceptanceId: other.acceptanceId })).accepted, false);
+    assert.match((await w.call("admit", { code: r.code, truck: "PF-212" })).reason, /hasn't accepted/);
+    assert.equal((await w.accept(r)).accepted, true);
+    assert.equal((await w.call("admit", { code: r.code, truck: "PF-212" })).admit, true);
   } finally { await w.stop(); }
 });

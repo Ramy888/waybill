@@ -57,6 +57,16 @@ async function approve(run, submit) {
   assert.ok(run.windowActed, "the warehouse's window was not driven");
   return run.windowText;
 }
+// As the driver: accept in the carrier's own window, from the prompt on the driver's card.
+async function acceptAsDriver(run, submit = true) {
+  await run.evaluate(`show("driver"); [...document.querySelectorAll("#driver button")].find(b => b.textContent === "Accept this load").click(); 1`);
+  for (let i = 0; i < 100 && !await run.evaluate("Boolean(document.querySelector('#driver .ns-action-window [data-d=open]'))"); i++) await CdpClient.sleep(100);
+  await run.answerWindowPrompt("open");
+  run.nextWindow();
+  for (let i = 0; i < 100 && !run.windowActed; i++) { await run.driveWindow({ origin: SITES.prairie.origin, fields: {}, submit }); await CdpClient.sleep(100); }
+  assert.ok(run.windowActed, "the carrier's window was not driven");
+  return run.windowText;
+}
 const decisionTitle = `document.querySelector("#decision h3")?.textContent`;
 const sleepIn = `new Promise(r => setTimeout(r, 300))`;
 const until = (cond, out) => `(async () => { for (let i = 0; i < 100 && !(${cond}); i++) await ${sleepIn}; return ${out}; })()`;
@@ -74,6 +84,9 @@ test("whole desk flow: check, approve, driver, dock; the visitor's AI key never 
     assert.match(await wait(run, `document.querySelector("#log").innerText`), /Moved L-4471 to the 12:00 slot/);
     const driver = await wait(run, `document.querySelector("#driver").innerText`);
     assert.match(driver, /PF-212/); assert.match(driver, /Lakeside, 12:00/); assert.match(driver, /[A-Z2-9]{4}-[A-Z2-9]{4}/);
+    assert.match(await acceptAsDriver(run), /Accept a load[\s\S]*PF-212/);
+    assert.match(await wait(run, until(`document.querySelector("#driver .accepted")`, `document.querySelector("#driver").innerText`)), /Accepted in Prairie Fern Transport LLC's own window/);
+    await wait(run, `(show("guard"), 1)`);
     const tryIt = label => wait(run, `([...document.querySelectorAll("#tries button")].find(b => b.textContent === ${JSON.stringify(label)}).click(), ${until(`document.querySelector("#gate .what")?.textContent.includes(${JSON.stringify(label)})`, `document.querySelector("#gate").innerText`)})`);
     assert.match(await tryIt("Right code, another truck"), /Stop[\s\S]*for truck PF-212, not HF-07/);
     assert.match(await tryIt("Edited by hand"), /Stop[\s\S]*never issued/);
@@ -125,6 +138,8 @@ test("the whole story twice in a row, fresh browsers, same servers", { timeout: 
       await gate(run);
       await approve(run, true);
       assert.equal(await wait(run, until(`${decisionTitle} === "Release signed"`, decisionTitle)), "Release signed", `run ${i + 1}`);
+      await acceptAsDriver(run);
+      await wait(run, until(`document.querySelector("#driver .accepted")`, "1"));
       await wait(run, `(show("guard"), 1)`);
       const opened = await wait(run, `([...document.querySelectorAll("#tries button")][0].click(), ${until(`document.querySelector("#gate .what")`, `document.querySelector("#gate").innerText`)})`);
       assert.match(opened, /Open the door/, `run ${i + 1}`);

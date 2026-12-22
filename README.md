@@ -30,7 +30,7 @@ The visitor gives permission once per site per message; a declined site is never
 
 ## Release and dock
 
-"Approve and sign" asks the desk's own server (`src/release.mjs`) for a release. The server takes only a load id and a DOT number from the page: it asks the carrier's own site for the quote itself, confirms it, runs the same check, and only then signs (ECDSA P-256). The truck comes from the carrier's signed quote, not from the page, so an edited page can't get a release for another truck. The driver gets a short code; at the dock the server checks the signature, the expiry, the truck plate, and that the code wasn't used before.
+"Approve and sign" first reads the warehouse's free slots and moves the unloading slot in the warehouse's own window, using the sponsor runtime's partner windows: a write runs only in a top-level window on the partner's site that the visitor opened and confirmed. The warehouse signs a booking id. Then the page asks the desk's own server (`src/release.mjs`) for a release. The server takes only a load id and a DOT number from the page: it asks the carrier's own site for the quote itself, confirms it, runs the same check, and only then signs (ECDSA P-256). The truck comes from the carrier's signed quote, not from the page, so an edited page can't get a release for another truck. The server confirms the booking with the warehouse itself and puts the slot in the release. The driver accepts the load in the carrier's own window; the desk counts that only when the carrier's site confirms its signed acceptance. The driver gets a short code; at the dock the server checks the signature, the expiry, the truck plate, and that the code wasn't used before.
 
 The server only fetches https addresses on public host names, with no redirects, a 3 s timeout and an 8 KB cap. Locally, `.test` domains map to this computer's ports (`DEV_DOMAINS` in `src/world.mjs`).
 
@@ -41,7 +41,7 @@ Security notes:
 - The server signs only for the sample loads, and only when the DOT number in the register is the one the carrier's own quote states and the quote names a truck.
 - Locally, releases live in memory. Deployed, the used-once check needs storage that checks and marks in one step (a Durable Object or a conditional update), not KV.
 
-Work in progress: the driver, dock guard and "Try to steal this load" views still use sample data.
+Work in progress: the "Try to steal this load" view still uses sample data, and the release has no QR code yet.
 
 ## Test with a real model
 

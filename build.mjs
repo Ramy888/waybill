@@ -25,6 +25,20 @@ const confirm = read("confirm_offer", "Say whether this company itself issued a 
   api("confirm", "{ quoteId: args.quoteId }"));
 const slots = read("find_slots", "Read the free unloading slots for a load today.", LOAD, `return { loadId: args.loadId, freeSlots: ${JSON.stringify(SLOTS)}, lateFeeUsd: 75 };`);
 // A write: it runs only in the warehouse's own window, opened by the visitor, and only for the desk.
+const acceptRelease = name => `
+  actions.register({ name: "accept_release", description: "This carrier's driver accepts a release. A window opens on the carrier's site, where the driver confirms. Returns a signed acceptance id.",
+    effect: "write", availability: "bridge", callerOrigins: [${JSON.stringify(SITES.desk.origin)}], confirmsInWindow: true,
+    inputSchema: { type: "object", additionalProperties: false, required: ["code", "loadId", "truck"], properties: {
+      code: { type: "string", minLength: 9, maxLength: 9 }, loadId: { type: "string", maxLength: 20 }, truck: { type: "string", maxLength: 12 } } },
+    execute: async (args, context) => {
+      const { confirmWindow } = await import("../window.js");
+      const yes = await confirmWindow({ site: ${JSON.stringify(name)}, title: "Accept a load", confirm: "Accept the load",
+        intro: "The release desk at " + new URL(context.callerOrigin).host + " signed this release for one of our trucks. Accept it only if you are that truck's driver.",
+        lines: ["Load " + args.loadId, "Truck: " + args.truck, "Release code: " + args.code] });
+      if (!yes) return { ok: false, reason: "The driver cancelled in the carrier's window." };
+      const r = await fetch("/api/accept", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...args, to: context.callerOrigin }) });
+      return await r.json();
+    } });`;
 const moveSlot = `
   actions.register({ name: "move_slot", description: "Move a load's unloading slot. A window opens on the warehouse's site, where the visitor confirms. Returns a signed booking id.",
     effect: "write", availability: "bridge", callerOrigins: [${JSON.stringify(SITES.desk.origin)}], confirmsInWindow: true,
@@ -44,6 +58,8 @@ const moveSlot = `
 
 const BRIDGE = {
   prairie: [quote, confirm],
+  prairieBridge: [quote, confirm, acceptRelease(carriers().prairie.carrier)],
+  harborlineBridge: [quote, confirm, acceptRelease(carriers().harborline.carrier)],
   warehouse: [slots],
   warehouseBridge: [slots, moveSlot],
   harborline: [quote, confirm],
@@ -130,7 +146,7 @@ for (const [k, s] of Object.entries(SITES)) {
     ...(carriers()[k] ? { waybill: { usdot: carriers()[k].dot } } : {}),
     actions: { version: 1, module: "./site-actions.js", bridge: "./bridge/action-bridge.html", agentTools: NAMES[k] } });
   if (k === "desk") { w("config.js", CONFIG); w("site-actions.js", DESK_ACTIONS); }
-  else { w("site-actions.js", module_(BRIDGE[k], false)); w("bridge/bridge-actions.js", module_(BRIDGE[k === "warehouse" ? "warehouseBridge" : k], true)); }
+  else { w("site-actions.js", module_(BRIDGE[k], false)); w("bridge/bridge-actions.js", module_(BRIDGE[BRIDGE[k + "Bridge"] ? k + "Bridge" : k], true)); }
   try {
     const log = execFileSync("node", [path.join(SKILL, "scripts/build_network.mjs"), path.join(dir, `${s.net}.hocon`), "--manifest", path.join(dir, "agent-manifest.json")], { encoding: "utf8", stdio: "pipe" });
     const notes = log.split("\n").filter(l => /error|warn/i.test(l)); console.log(`${k}: built${notes.length ? " | " + notes.join(" | ") : ""}`);

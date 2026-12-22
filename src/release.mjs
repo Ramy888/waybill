@@ -16,7 +16,7 @@ const ALG = { name: "ECDSA", namedCurve: "P-256" }, SIG = { name: "ECDSA", hash:
 export function memoryStore() {
   const m = new Map();
   return { get: async k => m.get(k), set: async (k, v) => { m.set(k, v); },
-    use: async (k, now) => { const e = m.get(k); if (!e || e.usedAt) return { ok: false, usedAt: e?.usedAt }; e.usedAt = now; return { ok: true }; } };
+    use: async (k, now) => { const e = m.get(k); if (!e || e.usedAt) return { ok: false, usedAt: e?.usedAt }; m.set(k, { ...e, usedAt: now }); return { ok: true }; } };
 }
 export const newKeys = () => crypto.subtle.generateKey(ALG, true, ["sign", "verify"]);
 export async function sign(privateKey, claims) {
@@ -87,6 +87,19 @@ async function issue(body, cfg, now) {
   return json(200, { released: true, code: id, token, claims });
 }
 
+// The driver accepted in the carrier's own window; the desk asks the carrier's site whether that's true.
+async function accept(body, cfg, now) {
+  const code = String(body.code || "").trim().toUpperCase(), entry = await cfg.store.get(code), claims = entry && await open(cfg.keys.publicKey, entry.token);
+  const no = reason => json(200, { accepted: false, reason });
+  if (!claims) return no("no such release");
+  const site = siteFor(cfg.register[claims.dot]?.email, cfg.devDomains);
+  let r; try { r = await post(new URL("/api/acceptance-check", site), { acceptanceId: String(body.acceptanceId || "") }, cfg); } catch { return no(`${new URL(site).host} did not answer`); }
+  const t = r.accepted ? r.terms : null;
+  if (!t || t.code !== code || t.loadId !== claims.loadId || t.truck !== claims.truck || t.to !== cfg.deskOrigin) return no(`${claims.carrier}'s own site didn't confirm this acceptance`);
+  await cfg.store.set(code, { ...await cfg.store.get(code), acceptedAt: now });
+  return json(200, { accepted: true });
+}
+
 // The dock: the code the driver shows, and the plate the guard reads off the truck.
 async function admit(body, cfg, now) {
   const code = String(body.code || "").trim().toUpperCase(), truck = String(body.truck || "").trim().toUpperCase();
@@ -96,6 +109,7 @@ async function admit(body, cfg, now) {
   if (!(claims.expiresAt > now)) return no("This release has expired.");
   if (claims.truck !== truck) return no(`This release is for truck ${claims.truck}, not ${truck || "an unnamed truck"}.`);
   if (await cfg.store.get(`load:${claims.loadId}`) !== code) return no("This release was replaced by a newer release for the same load.");
+  if (!entry.acceptedAt) return no(`${claims.carrier} hasn't accepted this release yet.`);
   const used = await cfg.store.use(code, now);
   if (!used.ok) return no(`This release was already used at ${new Date(used.usedAt).toISOString().slice(11, 16)} UTC.`);
   return json(200, { admit: true, claims });
@@ -104,7 +118,7 @@ async function admit(body, cfg, now) {
 export async function handleDesk(request, cfg, now = Date.now()) {
   const { pathname } = new URL(request.url);
   if (pathname === "/api/release-key" && request.method === "GET") return json(200, await crypto.subtle.exportKey("jwk", cfg.keys.publicKey));
-  if (pathname !== "/api/release" && pathname !== "/api/admit") return pathname.startsWith("/api/") ? json(404, { error: "no such route" }) : null;
+  if (!["/api/release", "/api/admit", "/api/accept"].includes(pathname)) return pathname.startsWith("/api/") ? json(404, { error: "no such route" }) : null;
   if (request.method !== "POST") return json(405, { error: "POST only" });
   let body;
   try {
@@ -113,5 +127,5 @@ export async function handleDesk(request, cfg, now = Date.now()) {
     body = JSON.parse(text);
     if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("not an object");
   } catch { return json(400, { error: "bad JSON" }); }
-  return pathname === "/api/release" ? issue(body, cfg, now) : admit(body, cfg, now);
+  return pathname === "/api/release" ? issue(body, cfg, now) : pathname === "/api/accept" ? accept(body, cfg, now) : admit(body, cfg, now);
 }
