@@ -1,0 +1,12 @@
+# generated
+dist/
+results/
+node_modules/
+# secrets
+.env
+.env.*
+# agent files and personal notes stay local
+CLAUDE.md
+AGENTS.md
+.claude/
+.agents/

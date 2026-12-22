@@ -1,0 +1,10 @@
+body{margin:0;font:400 1.0625rem/1.5 system-ui,sans-serif;color:#141a33;background:#eef1f6}
+header{background:#1b2559;color:#fff;padding:24px clamp(16px,4vw,48px)}
+header h1{margin:0;font-size:clamp(1.75rem,4vw,2.5rem)}
+.kind{margin:4px 0 0;color:#ffd23f;font-weight:600}
+.impostor header{background:#7a1020}
+main{max-width:900px;margin:0 auto;padding:24px 16px 48px}
+.note{margin:0 0 20px}
+a{color:#1b2559}
+#agent-app{--ns-font:system-ui,sans-serif;--ns-primary:#1b2559;--ns-accent:#1b2559;--ns-border:#b4bed4;--ns-msgbg:#eef1f6;--ns-muted:#4b5575}
+#agent-app.ns-composed-app [data-ns-slot="chat"]{height:520px}
