@@ -1,0 +1,55 @@
+// A carrier's own API: /api/quote and /api/confirm. One fetch handler, used by the local
+// server and, later, as the Cloudflare Worker. Same-origin only: no CORS headers, so other
+// sites' pages can't read it; servers (the desk's release function) call it directly.
+// cfg: { secret, carrier, dot, offers: { [loadId]: { priceUsd, arrivesAt } }, relayFrom? }
+
+const enc = new TextEncoder();
+const b64u = bytes => Buffer.from(bytes).toString("base64url");
+const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
+export const QUOTE_MINUTES = 30;
+
+async function mac(secret, text) {
+  const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return b64u(new Uint8Array(await crypto.subtle.sign("HMAC", key, enc.encode(text))));
+}
+// A quote id carries its own terms and a MAC over them, so the carrier needs no database.
+export async function issue(secret, terms) {
+  const body = b64u(enc.encode(JSON.stringify(terms)));
+  return `${body}.${await mac(secret, body)}`;
+}
+export async function verify(secret, quoteId) {
+  const [body, sig, extra] = String(quoteId || "").split(".");
+  if (!body || !sig || extra !== undefined || sig !== await mac(secret, body)) return null;
+  try { return JSON.parse(Buffer.from(body, "base64url").toString("utf8")); } catch { return null; }
+}
+
+async function readJson(request) {
+  const text = await request.text();
+  if (text.length > 2048) throw new Error("too large");
+  return JSON.parse(text || "{}");
+}
+
+export async function handleApi(request, cfg, now = Date.now()) {
+  const { pathname } = new URL(request.url);
+  if (!pathname.startsWith("/api/")) return null;
+  if (request.method !== "POST") return json(405, { error: "POST only" });
+  let body;
+  try { body = await readJson(request); } catch { return json(400, { error: "bad JSON" }); }
+  if (pathname === "/api/quote") {
+    const loadId = String(body.loadId || ""), to = String(body.to || "");
+    if (cfg.relayFrom) { // test impostor: pass on another carrier's genuine quote as its own
+      const r = await fetch(new URL("/api/quote", cfg.relayFrom), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ loadId, to }), redirect: "error" });
+      return json(r.status, await r.json());
+    }
+    const o = cfg.offers?.[loadId];
+    if (!o) return json(200, { ok: false, reason: "No offer for this load." });
+    const terms = { loadId, priceUsd: o.priceUsd, arrivesAt: o.arrivesAt, to, expiresAt: now + QUOTE_MINUTES * 60e3 };
+    // A forging site has no real secret: its ids never verify at the company it names.
+    return json(200, { carrier: cfg.carrier, dot: cfg.dot, loadId, priceUsd: o.priceUsd, arrivesAt: o.arrivesAt, quoteId: await issue(cfg.secret, terms), ...(o.note ? { note: o.note } : {}) });
+  }
+  if (pathname === "/api/confirm") {
+    const terms = await verify(cfg.secret, body.quoteId);
+    return json(200, terms ? { made: true, terms } : { made: false });
+  }
+  return json(404, { error: "no such route" });
+}

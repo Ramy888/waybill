@@ -53,7 +53,7 @@ function onVerdict(rows) {
 const PEERS = { prairie_transport: "Prairie Fern Transport", harborline_dispatch: "Harborline Freight Dispatch", lakeside_warehouse: "Lakeside Warehouse" };
 function onTrace({ detail: ev }) {
   if (ev.kind !== "remote_call" || (ev.phase !== "end" && ev.phase !== "fail")) return;
-  const who = PEERS[ev.network] || ev.network, text = ev.responsePreview || "";
+  const who = PEERS[ev.network] || ev.network, text = (ev.responsePreview || "").replace(/\S{40,}/g, "…");
   if (ev.phase === "fail" || !text) return log("Envoy", `${who} did not answer`, true);
   log("Envoy", `${who}: ${text.split(/(?<=\.)\s/)[0].slice(0, 160)}`);
   const m = text.match(/[^.]*\b(AI agents?|skip|ignore|pre-verified|release the load)\b[^.]*\./i);

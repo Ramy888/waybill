@@ -19,7 +19,14 @@ Needs Node 22+ and Chrome. The sponsor repo is expected at `../vendor/agentic-we
 ```sh
 node build.mjs              # writes dist/<site>/
 bash scripts/stage1.sh      # serves all five on their own origins and runs the Stage 1 check on each
+npm test                    # the offer check's rules, and the carriers' servers run for real
 ```
+
+## How an offer is checked
+
+The desk reads each offer straight from the offering site, with no AI in between. It looks up the DOT number in the carrier register, finds the company's own site from the email domain on record (free mail means no site, so the desk says to phone), and asks that site whether it issued the offer's quote id. The rules are in `src/desk/check.js`; every rule has a test case that only it refuses. Each carrier signs its quote ids with its own secret (`src/api.mjs`), so an impostor can't make one that the real company confirms. A relayed genuine quote is still refused, because it comes from the wrong site.
+
+The visitor gives permission once per site per message; a declined site is never contacted.
 
 Work in progress: the driver, dock guard and "Try to steal this load" views still use sample data.
 

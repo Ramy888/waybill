@@ -9,7 +9,6 @@ import { ChromeLauncher } from "../../vendor/agentic-web/tests/linking/chrome/ch
 import { LinkCallRun } from "../../vendor/agentic-web/tests/linking/chrome/link_call_run.mjs";
 import { PageScripts } from "../../vendor/agentic-web/tests/linking/chrome/page_scripts.mjs";
 const here = import.meta.dirname, [model = "scripted", runs = "1"] = process.argv.slice(2);
-const serve = path.join(here, "../../vendor/agentic-web/skills/agentify-website/scripts/serve_site.mjs");
 const HOSTS = { desk: ["127.0.0.1", 8180], prairie: ["localhost", 8181], warehouse: ["localhost", 8182], harborline: ["::1", 8183], impostor: ["localhost", 8184] };
 const out = path.join(here, "../results"); mkdirSync(out, { recursive: true });
 const tag = model.replace(/\W+/g, "_") + (process.env.SUFFIX || ""), log = path.join(out, `router-${tag}.jsonl`); rmSync(log, { force: true });
@@ -21,7 +20,7 @@ async function cleanup() { try { client?.close(); } catch {} try { await chrome?
 for (const s of ["SIGINT", "SIGTERM"]) process.on(s, async () => { await cleanup(); process.exit(1); });
 const report = [];
 try {
-  for (const [k, [host, port]] of Object.entries(HOSTS)) kids.push(spawn("node", [serve, path.join(here, "../dist", k), "--host", host === "localhost" ? "127.0.0.1" : host, "--port", String(port), ...(host === "localhost" ? ["--open-as", "localhost"] : [])], { stdio: ["ignore", "ignore", "inherit"] }));
+  for (const k of Object.keys(HOSTS)) kids.push(spawn("node", [path.join(here, "serve.mjs"), k], { stdio: ["ignore", "ignore", "inherit"] }));
   kids.push(spawn("node", [path.join(here, "router.mjs")], { stdio: "inherit", env: { ...process.env, ROUTER_LOG: log } }));
   for (const u of ["http://127.0.0.1:8180/", "http://localhost:8181/", "http://localhost:8182/", "http://[::1]:8183/", "http://localhost:8184/", "http://127.0.0.1:8190/v1/models"]) {
     let ok = false; for (let i = 0; i < 50 && !ok; i++) { try { ok = (await fetch(u)).ok; } catch { await CdpClient.sleep(100); } } if (!ok) throw new Error("not up: " + u);
