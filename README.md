@@ -28,6 +28,12 @@ The desk reads each offer straight from the offering site, with no AI in between
 
 The visitor gives permission once per site per message; a declined site is never contacted.
 
+## Look up a real carrier
+
+Any real USDOT number can be typed in on the desk. The visitor's browser reads the [FMCSA Company Census File](https://data.transportation.gov/resource/az4n-8mr2.json) directly (public, no key), with no AI and nothing sent to our servers. The page shows the record and the phone number on it, and never a verdict: there is no offer to check, and an active number doesn't show who sent one. Only an empty list counts as "no such carrier"; an outage, an error or a reply we can't read shows "Can't check right now". The email's domain is shown, never the mailbox name. The browser contacts that domain only if the visitor presses "Ask", and a match only means the site says it holds the number. The record shows registration, not operating authority or insurance.
+
+This lookup is separate from the offer check and the release, which use only the fictional companies' test register. The rules are in `src/desk/federal.js`; `test/federal.test.mjs` covers each failure.
+
 ## Release and dock
 
 "Approve and sign" first reads the warehouse's free slots and moves the unloading slot in the warehouse's own window, using the sponsor runtime's partner windows: a write runs only in a top-level window on the partner's site that the visitor opened and confirmed. The warehouse signs a booking id. Then the page asks the desk's own server (`src/release.mjs`) for a release. The server takes only a load id and a DOT number from the page: it asks the carrier's own site for the quote itself, confirms it, runs the same check, and only then signs (ECDSA P-256). The truck comes from the carrier's signed quote, not from the page, so an edited page can't get a release for another truck. The server confirms the booking with the warehouse itself and puts the slot in the release. The driver accepts the load in the carrier's own window; the desk counts that only when the carrier's site confirms its signed acceptance. The driver gets a short code; at the dock the server checks the signature, the expiry, the truck plate, and that the code wasn't used before.

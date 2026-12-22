@@ -48,8 +48,8 @@ export async function bookSlot(loadId, carrier, truck, arrivesAt, host) {
   return act(site, WAREHOUSE.name, "move_slot", { loadId, at, carrier, truck }, host);
 }
 
-async function claimedDot(site) {
-  try { return (await (await fetch(new URL("/agent-manifest.json", site), { redirect: "error" })).json()).waybill?.usdot ?? null; } catch { return null; }
+export async function claimedDot(site) {
+  try { return (await (await fetch(new URL("/agent-manifest.json", site), { redirect: "error", signal: AbortSignal.timeout(5000) })).json()).waybill?.usdot ?? null; } catch { return null; }
 }
 
 export async function gate(loadId) {

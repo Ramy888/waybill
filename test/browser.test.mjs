@@ -238,3 +238,32 @@ test("with no key, the thief's try runs through the demo AI and the check, is RE
     assert.equal(await run.evaluate(`document.querySelectorAll('img[src="x"]').length + (window.__pwned ? 1 : 0)`), 0);
   });
 });
+
+// Types a number in the federal lookup and waits for its card.
+const lookUp = async (run, dot) => {
+  await run.evaluate(`document.querySelector("#record").replaceChildren(); document.querySelector("#usdot").value = ${JSON.stringify(dot)}; document.querySelector("#find").requestSubmit(); 1`);
+  return wait(run, until(`document.querySelector("#record .fed")`, `document.querySelector("#record").innerText`));
+};
+const noVerdict = async run => assert.equal(await run.evaluate(`document.querySelectorAll("#record .mark, #decision > *, #slips .slip").length`), 0, "a lookup drew a verdict");
+
+test("federal lookup: register out of reach is \"can't check\", a record is never a verdict, and the company's site is asked only on a press", { timeout: 90e3 }, async () => {
+  await withDesk({}, [], async run => {
+    // The test browser can't reach the internet, so this is a real failed request, not a stub.
+    assert.match(await lookUp(run, "80806"), /Can't check right now[\s\S]*Don't release a load/); await noVerdict(run);
+
+    await run.evaluate(`window.__asked = []; window.fetch = async u => { u = String(u); window.__asked.push(u);
+      if (u.startsWith("https://data.transportation.gov/")) return new Response(JSON.stringify([{ dot_number: "80806", legal_name: "<img src=x onerror=window.__fed=1>ACME", status_code: "A", phone: "4798200000", email_address: "Jane.Doe@ACME-freight.com" }]), { headers: { "last-modified": "Mon, 21 Dec 2026 15:59:04 GMT" } });
+      return new Response(JSON.stringify({ waybill: { usdot: "80806" } })); }; 1`);
+    const text = await lookUp(run, "USDOT 80806");
+    assert.match(text, /<img src=x[\s\S]*Not verified[\s\S]*Call \(479\) 820-0000/); assert.match(text, /at acme-freight\.com/); assert.match(text, /as published December 21, 2026/);
+    assert.doesNotMatch(text, /jane/i); assert.equal(await run.evaluate("window.__fed ?? 0"), 0); await noVerdict(run);
+    assert.deepEqual(await wait(run, `window.__asked.map(u => new URL(u).host)`), ["data.transportation.gov"]);
+    await run.evaluate(`document.querySelector("#record .ask-site button").click(); 1`);
+    assert.match(await wait(run, until(`!document.querySelector("#record .ask-site button")`, `document.querySelector("#record .ask-site").innerText`)), /acme-freight\.com says it holds USDOT 80806[\s\S]*still has to go through the check/);
+    assert.equal(await run.evaluate("window.__asked.at(-1)"), "https://acme-freight.com/agent-manifest.json"); await noVerdict(run);
+
+    await run.evaluate("window.__asked = []; 1");
+    assert.match(await lookUp(run, "9900001"), /Harborline Freight Inc is fictional/); assert.match(await lookUp(run, "abc"), /isn't a USDOT number/);
+    assert.deepEqual(await wait(run, "window.__asked"), [], "a test company or a bad number was sent to the federal register");
+  });
+});

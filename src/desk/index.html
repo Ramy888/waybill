@@ -32,7 +32,7 @@
       <h1>Ask the real company before you hand over the load.</h1>
       <p>Thieves answer freight with a real carrier's name and number. Waybill's agents take each offer back to that carrier's own website. If the company says it isn't theirs, the load stays put.</p>
       <button class="go" data-run>Find a truck for load L-4471</button>
-      <p class="sample">Sample load. Every company on this page is fictional.</p>
+      <p class="sample">Sample load. Every company in this story is fictional. You can also <a href="#lookup">look up a real carrier</a>.</p>
     </div>
     <div class="hero-slip" id="hero-slip"></div>
   </div>
@@ -58,6 +58,13 @@
       <section class="trail" id="trail" hidden><h2>Who asked whom</h2><p class="legend">The Envoy (AI) asks other sites. Witness reads the carrier register and Arbiter decides by fixed rules: both are code, not AI.</p><ol id="log"></ol></section>
     </div>
   </div>
+
+  <section class="lookup" id="lookup">
+    <h2>Look up a real carrier</h2>
+    <p class="lead">Type any USDOT number, such as 80806. Your browser reads the live federal register directly. No AI is involved, and nothing here clears a carrier.</p>
+    <form id="find"><label for="usdot">USDOT number</label><div class="box"><input id="usdot" inputmode="numeric" autocomplete="off" maxlength="12" required><button>Look up</button></div></form>
+    <div id="record" role="status"></div>
+  </section>
 </section>
 
 <section data-panel="driver" class="single" hidden><div id="driver"></div></section>

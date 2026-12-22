@@ -5,13 +5,15 @@
 // if it was not asked), now (ms).
 
 export const FREE_MAIL = new Set(["gmail.com", "googlemail.com", "yahoo.com", "ymail.com", "outlook.com", "hotmail.com", "live.com", "msn.com",
-  "aol.com", "icloud.com", "me.com", "mail.com", "gmx.com", "protonmail.com", "proton.me", "zoho.com", "yandex.com"]);
+  "aol.com", "icloud.com", "me.com", "mac.com", "mail.com", "gmx.com", "protonmail.com", "proton.me", "zoho.com", "yandex.com", "rocketmail.com", "aim.com",
+  // internet providers' mail, the most common in the federal register
+  "comcast.net", "att.net", "sbcglobal.net", "verizon.net", "bellsouth.net", "optonline.net", "cox.net", "windstream.net", "charter.net", "frontier.com", "earthlink.net"]);
 
-// The company's own site, from the email domain on its record. Free mail or no email means no site.
+// The company's own site, from the email domain on its record. Free mail, no email or a malformed domain means no site.
 // dev maps test domains to loopback origins on this computer; elsewhere it is empty.
 export function siteFor(email, dev = {}) {
   const domain = String(email || "").split("@")[1]?.trim().toLowerCase();
-  if (!domain || FREE_MAIL.has(domain)) return null;
+  if (!domain || FREE_MAIL.has(domain) || !/^([a-z0-9-]+\.)+[a-z][a-z0-9-]+$/.test(domain)) return null;
   return dev[domain] ?? `https://${domain}`;
 }
 

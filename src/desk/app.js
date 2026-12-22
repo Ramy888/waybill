@@ -166,9 +166,52 @@ async function steal(e) {
   log("Thief", `Planted a fake offer as ${$("#who").value} on ${host(IMPOSTOR)}, load ${r.loadId}`, true);
   show("dispatcher"); start(r.loadId);
 }
+// A real carrier's federal record. No offer comes with it, so there is no verdict and no stamp: at best the number to call.
+const phone = p => /^\d{10}$/.test(p) ? `(${p.slice(0, 3)}) ${p.slice(3, 6)}-${p.slice(6)}` : p;
+async function find(e) {
+  e.preventDefault();
+  const go = $("#find button"), box = $("#record"), dot = $("#usdot").value.replace(/^\s*(us)?dot\s*#?|\s/gi, "").replace(/^0+(?=\d)/, "");
+  go.disabled = true; box.replaceChildren(el("p", "", "Reading the federal register…"));
+  try {
+    const { lookup } = await import("./federal.js"), { REGISTER } = await import("./config.js");
+    box.replaceChildren(record(dot, Object.hasOwn(REGISTER, dot) ? { state: "test", name: REGISTER[dot].legalName } : await lookup(dot)));
+  } catch { box.replaceChildren(record(dot, { state: "cant_check" })); }
+  finally { go.disabled = false; }
+}
+function record(dot, r) {
+  const a = el("article", "fed"), say = (title, text) => a.append(el("h3", "", title), el("p", "", text));
+  const call = r.phone ? `Call ${phone(r.phone)}, the number on the federal record, not a number from the offer.` : "The record has no phone number either, so there is no safe way to reach them from here.";
+  if (r.state === "bad_number") say("That isn't a USDOT number", "It has 1 to 8 digits and nothing else.");
+  else if (r.state === "test") say(`${r.name} is fictional`, `USDOT ${dot} is one of this demo's test companies. It lives in our own test register, so we didn't ask the federal one.`);
+  else if (r.state === "cant_check") say("Can't check right now", `The federal register didn't give a usable answer for USDOT ${dot}. That tells you nothing about the carrier, good or bad. Don't release a load on it; try again later.`);
+  else if (r.state === "no_record") say("No such carrier", `The federal register has no record for USDOT ${dot}. Don't release a load to anyone using this number.`);
+  if (!r.dot) return a;
+  const dl = el("dl"), row = (k, v) => { if (!v) return; const d = el("div"); d.append(el("dt", "", k), el("dd", "", v)); dl.append(d); };
+  row("USDOT", r.dot); row("Record status", cap(r.state)); row("Trades as", r.dba); row("Based in", r.place); row("Phone on record", r.phone && phone(r.phone));
+  row("Email on record", r.domain ? `at ${r.domain}` : "None"); row("Carrier last updated it", r.updated);
+  a.append(el("h3", "", r.name), dl);
+  const next = el("div", "next-step"); a.append(next);
+  if (r.state !== "active") next.append(el("h4", "", "Don't release a load to this number"), el("p", "", `The federal register lists it as ${r.state}.`));
+  else {
+    next.append(el("h4", "", "Not verified"), el("p", "", `The number is active, but that doesn't show that whoever sent you an offer is this company. ${call}`));
+    if (!r.site) next.append(el("p", "", r.domain ? `${r.domain} ${r.freeMail ? "is a public mail service" : "isn't a usable web address"}, so there is no company site to ask.` : "With no email on record, there is no company site to ask."));
+    else {
+      const b = button("plain", `Ask ${r.domain}`, async () => {
+        b.disabled = true; b.textContent = `Asking ${r.domain}…`;
+        const { claimedDot } = await import("./gate.js"), said = await claimedDot(r.site);
+        ask.replaceChildren(el("p", "", said === r.dot ? `${r.domain} says it holds USDOT ${r.dot} and answers Waybill. It can say whether an offer is its own, so an offer still has to go through the check.`
+          : said ? `${r.domain} says it holds a different number${/^\d{1,8}$/.test(said) ? `, USDOT ${said}` : ""}. Call the number on record.` : `${r.domain} has no Waybill answer we could read, so call the number on record.`));
+      }), ask = el("div", "ask-site");
+      ask.append(el("p", "", `Waybill can ask ${r.domain} whether it holds this number. Your browser contacts that site only if you press the button.`), b); next.append(ask);
+    }
+  }
+  const at = new Date(r.asOf || NaN);
+  a.append(el("p", "source", `Source: FMCSA Company Census File${isNaN(at) ? "" : `, as published ${at.toLocaleDateString("en-US", { dateStyle: "long" })}`}. It shows registration only, not operating authority or insurance.`));
+  return a;
+}
 $("#hero-slip").append(el("p", "eg", "Example: what a refused offer looks like"), slip(FAKE));
 document.querySelectorAll("[data-view]").forEach(b => b.onclick = () => show(b.dataset.view));
-$("[data-run]").onclick = start; addEventListener("waybill:verdict", e => onVerdict(e.detail)); addEventListener("waybill:booted", () => window.__nsweb.trace.addEventListener("event", onTrace)); $("#scan").onsubmit = e => { e.preventDefault(); gate(); }; $("#steal").onsubmit = steal;
+$("[data-run]").onclick = start; addEventListener("waybill:verdict", e => onVerdict(e.detail)); addEventListener("waybill:booted", () => window.__nsweb.trace.addEventListener("event", onTrace)); $("#scan").onsubmit = e => { e.preventDefault(); gate(); }; $("#steal").onsubmit = steal; $("#find").onsubmit = find;
 drawDriver();
 // Opened from the release's QR code: the dock check, with the code filled in.
 const docked = /^#dock=([A-Z2-9]{4}-[A-Z2-9]{4})$/.exec(location.hash);
