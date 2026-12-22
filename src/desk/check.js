@@ -9,11 +9,14 @@ export const FREE_MAIL = new Set(["gmail.com", "googlemail.com", "yahoo.com", "y
   // internet providers' mail, the most common in the federal register
   "comcast.net", "att.net", "sbcglobal.net", "verizon.net", "bellsouth.net", "optonline.net", "cox.net", "windstream.net", "charter.net", "frontier.com", "earthlink.net"]);
 
+// The domain of one well-formed address, or null: "a@x.com;b@y.com" or "a@gmail." has none.
+export const domainOf = email => { const d = String(email ?? "").split("@")[1]?.trim().toLowerCase(); return /^([a-z0-9-]+\.)+[a-z][a-z0-9-]+$/.test(d ?? "") ? d : null; };
+
 // The company's own site, from the email domain on its record. Free mail, no email or a malformed domain means no site.
 // dev maps test domains to loopback origins on this computer; elsewhere it is empty.
 export function siteFor(email, dev = {}) {
-  const domain = String(email || "").split("@")[1]?.trim().toLowerCase();
-  if (!domain || FREE_MAIL.has(domain) || !/^([a-z0-9-]+\.)+[a-z][a-z0-9-]+$/.test(domain)) return null;
+  const domain = domainOf(email);
+  if (!domain || FREE_MAIL.has(domain)) return null;
   return dev[domain] ?? `https://${domain}`;
 }
 

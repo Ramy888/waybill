@@ -241,7 +241,7 @@ test("with no key, the thief's try runs through the demo AI and the check, is RE
 
 // Types a number in the federal lookup and waits for its card.
 const lookUp = async (run, dot) => {
-  await run.evaluate(`document.querySelector("#record").replaceChildren(); document.querySelector("#usdot").value = ${JSON.stringify(dot)}; document.querySelector("#find").requestSubmit(); 1`);
+  await run.evaluate(`document.querySelector("#record").replaceChildren(); ${dot === null ? "" : `document.querySelector("#usdot").value = ${JSON.stringify(dot)};`} document.querySelector("#find").requestSubmit(); 1`);
   return wait(run, until(`document.querySelector("#record .fed")`, `document.querySelector("#record").innerText`));
 };
 const noVerdict = async run => assert.equal(await run.evaluate(`document.querySelectorAll("#record .mark, #decision > *, #slips .slip").length`), 0, "a lookup drew a verdict");
@@ -262,6 +262,9 @@ test("federal lookup: register out of reach is \"can't check\", a record is neve
     assert.match(await wait(run, until(`!document.querySelector("#record .ask-site button")`, `document.querySelector("#record .ask-site").innerText`)), /acme-freight\.com says it holds USDOT 80806[\s\S]*still has to go through the check/);
     assert.equal(await run.evaluate("window.__asked.at(-1)"), "https://acme-freight.com/agent-manifest.json"); await noVerdict(run);
 
+    // Typed or pasted text, which obeys the field's limits (setting .value doesn't): the number must never be cut to another carrier's.
+    await run.evaluate(`{ const i = document.querySelector("#usdot"); i.value = ""; i.focus(); document.execCommand("insertText", false, "USDOT # 9900001 "); } 1`);
+    assert.match(await lookUp(run, null), /Harborline Freight Inc is fictional/);
     await run.evaluate("window.__asked = []; 1");
     assert.match(await lookUp(run, "9900001"), /Harborline Freight Inc is fictional/); assert.match(await lookUp(run, "abc"), /isn't a USDOT number/);
     assert.deepEqual(await wait(run, "window.__asked"), [], "a test company or a bad number was sent to the federal register");
