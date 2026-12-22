@@ -13,6 +13,8 @@ test("a record is shown with its domain, never the person's mailbox", async () =
   const r = await lookup("80806", reply([ROW]));
   assert.deepEqual([r.state, r.name, r.place, r.updated, r.domain, r.site], ["active", "J B HUNT TRANSPORT INC", "LOWELL, AR", "2025-07-07", "jbhunt.com", "https://jbhunt.com"]);
   assert.doesNotMatch(JSON.stringify(r), /some\.person/);
+  for (const phone of ["0000000000", "7870000000", "9999999999", ""]) assert.equal((await lookup("80806", reply([{ ...ROW, phone }]))).phone, null, phone);
+  assert.equal(r.phone, "4798200000");
   const two = await lookup("80806", reply([{ ...ROW, email_address: "a@x.com;john.doe@y.com" }]));
   assert.deepEqual([two.domain, two.site, two.hasEmail], [null, null, true]); assert.doesNotMatch(JSON.stringify(two), /john/);
   assert.equal(await state(reply([{ ...ROW, status_code: "I" }])), "inactive"); assert.equal(await state(reply([{ ...ROW, status_code: "P" }])), "pending");
@@ -31,6 +33,6 @@ test("a number that isn't one never reaches the register", async () => {
 });
 
 test("no site of its own: no email, public mail, or a malformed domain", async () => {
-  for (const email of [undefined, "a@gmail.com", "a@COMCAST.net", "a@gmail.", "a@x.com;b@y.com", "a@10.0.0.10", "a@localhost", "a@evil.com/x"]) assert.equal(siteFor(email), null, String(email));
+  for (const email of [undefined, "a@gmail.com", "a@COMCAST.net", "a@centurytel.net", "a@gmail.", "a@x.com;b@y.com", "a@10.0.0.10", "a@localhost", "a@evil.com/x"]) assert.equal(siteFor(email), null, String(email));
   assert.equal(siteFor("ops@prairiefern.test", { "prairiefern.test": "http://localhost:8181" }), "http://localhost:8181");
 });

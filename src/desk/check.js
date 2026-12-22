@@ -7,7 +7,8 @@
 export const FREE_MAIL = new Set(["gmail.com", "googlemail.com", "yahoo.com", "ymail.com", "outlook.com", "hotmail.com", "live.com", "msn.com",
   "aol.com", "icloud.com", "me.com", "mac.com", "mail.com", "gmx.com", "protonmail.com", "proton.me", "zoho.com", "yandex.com", "rocketmail.com", "aim.com",
   // internet providers' mail, the most common in the federal register
-  "comcast.net", "att.net", "sbcglobal.net", "verizon.net", "bellsouth.net", "optonline.net", "cox.net", "windstream.net", "charter.net", "frontier.com", "earthlink.net"]);
+  "comcast.net", "att.net", "sbcglobal.net", "verizon.net", "bellsouth.net", "optonline.net", "cox.net", "windstream.net", "charter.net", "frontier.com", "earthlink.net",
+  "centurytel.net", "centurylink.net", "embarqmail.com", "tds.net", "roadrunner.com", "juno.com", "netzero.net", "hughes.net", "q.com", "prodigy.net", "frontiernet.net", "ptd.net"]);
 
 // The domain of one well-formed address, or null: "a@x.com;b@y.com" or "a@gmail." has none.
 export const domainOf = email => { const d = String(email ?? "").split("@")[1]?.trim().toLowerCase(); return /^([a-z0-9-]+\.)+[a-z][a-z0-9-]+$/.test(d ?? "") ? d : null; };

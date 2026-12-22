@@ -200,7 +200,7 @@ function record(dot, r) {
       const b = button("plain", `Ask ${r.domain}`, async () => {
         b.disabled = true; b.textContent = `Asking ${r.domain}…`;
         const { claimedDot } = await import("./gate.js"), said = await claimedDot(r.site);
-        ask.replaceChildren(el("p", "", said === r.dot ? `${r.domain} says it holds USDOT ${r.dot} and answers Waybill. It can say whether an offer is its own, so an offer still has to go through the check.`
+        ask.replaceChildren(el("p", "", String(said) === r.dot ? `${r.domain} says it holds USDOT ${r.dot} and answers Waybill. It can say whether an offer is its own, so an offer still has to go through the check.`
           : said ? `${r.domain} says it holds a different number${/^\d{1,8}$/.test(said) ? `, USDOT ${said}` : ""}. Call the number on record.` : `${r.domain} has no Waybill answer we could read, so call the number on record.`));
       }), ask = el("div", "ask-site");
       ask.append(el("p", "", `Waybill can ask ${r.domain} whether it holds this number. Your browser contacts that site only if you press the button.`), b); next.append(ask);

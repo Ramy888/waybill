@@ -253,7 +253,7 @@ test("federal lookup: register out of reach is \"can't check\", a record is neve
 
     await run.evaluate(`window.__asked = []; window.fetch = async u => { u = String(u); window.__asked.push(u);
       if (u.startsWith("https://data.transportation.gov/")) return new Response(JSON.stringify([{ dot_number: "80806", legal_name: "<img src=x onerror=window.__fed=1>ACME", status_code: "A", phone: "4798200000", email_address: "Jane.Doe@ACME-freight.com" }]), { headers: { "last-modified": "Mon, 21 Dec 2026 15:59:04 GMT" } });
-      return new Response(JSON.stringify({ waybill: { usdot: "80806" } })); }; 1`);
+      return new Response(JSON.stringify({ waybill: { usdot: 80806 } })); }; 1`);
     const text = await lookUp(run, "USDOT 80806");
     assert.match(text, /<img src=x[\s\S]*Not verified[\s\S]*Call \(479\) 820-0000/); assert.match(text, /at acme-freight\.com/); assert.match(text, /as published December 21, 2026/);
     assert.doesNotMatch(text, /jane/i); assert.equal(await run.evaluate("window.__fed ?? 0"), 0); await noVerdict(run);

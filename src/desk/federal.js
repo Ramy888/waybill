@@ -13,8 +13,9 @@ export function classify(ok, body, dot) {
   if (!body.length) return { state: "no_record" };
   const r = body[0], state = { A: "active", I: "inactive", P: "pending" }[r?.status_code];
   if (String(r?.dot_number) !== dot || !r.legal_name || !state) return { state: "cant_check" };
+  // Hundreds of records carry a placeholder phone such as 0000000000 or 7870000000: that is no number to call.
   // The mailbox name is a person's, so only the domain leaves this function.
-  return { state, dot, name: r.legal_name, dba: r.dba_name || null, phone: r.phone || null,
+  return { state, dot, name: r.legal_name, dba: r.dba_name || null, phone: !r.phone || /^\d{3}0{7}$|^(\d)\1+$/.test(r.phone) ? null : r.phone,
     place: [r.phy_city, r.phy_state].filter(Boolean).join(", "), updated: /^\d{8}/.test(r.mcs150_date) ? r.mcs150_date.slice(0, 8).replace(/(\d{4})(\d\d)(\d\d)/, "$1-$2-$3") : null,
     hasEmail: !!r.email_address, domain: domainOf(r.email_address), site: siteFor(r.email_address) };
 }
