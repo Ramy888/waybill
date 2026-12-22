@@ -60,13 +60,12 @@
   </div>
 </section>
 
-<section data-panel="driver" class="single" hidden><p class="sample-note">Sample view: the release below uses made-up values until the release server is built.</p><div id="driver"></div></section>
+<section data-panel="driver" class="single" hidden><div id="driver"></div></section>
 
 <section data-panel="guard" class="single" hidden>
-  <p class="sample-note">Sample view: these checks use made-up codes until the release server is built.</p>
   <h1>Check a truck at the dock</h1>
-  <p class="lead">Type the code from the driver's release. The door opens only if it's signed, unchanged, still valid and for this truck.</p>
-  <form id="scan"><label for="code">Release code</label><div class="box"><input id="code" autocomplete="off" spellcheck="false"><button>Check</button></div></form>
+  <p class="lead">Type the code from the driver's release and the plate on the truck. The door opens only if the release is signed, unchanged, still valid, for this truck, and not used before.</p>
+  <form id="scan"><label for="code">Release code</label><input id="code" autocomplete="off" spellcheck="false"><label for="plate">Truck plate</label><div class="box"><input id="plate" autocomplete="off" spellcheck="false"><button>Check</button></div></form>
   <div id="gate" role="status"></div>
   <p class="tries-label" id="tries-label" hidden>Try a sample release</p><div class="tries" id="tries" role="group" aria-labelledby="tries-label"></div>
 </section>

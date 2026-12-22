@@ -28,6 +28,17 @@ The desk reads each offer straight from the offering site, with no AI in between
 
 The visitor gives permission once per site per message; a declined site is never contacted.
 
+## Release and dock
+
+"Approve and sign" asks the desk's own server (`src/release.mjs`) for a release. The server takes only a load id and a DOT number from the page: it asks the carrier's own site for the quote itself, confirms it, runs the same check, and only then signs (ECDSA P-256). The truck comes from the carrier's signed quote, not from the page, so an edited page can't get a release for another truck. The driver gets a short code; at the dock the server checks the signature, the expiry, the truck plate, and that the code wasn't used before.
+
+The server only fetches https addresses on public host names, with no redirects, a 3 s timeout and an 8 KB cap. Locally, `.test` domains map to this computer's ports (`DEV_DOMAINS` in `src/world.mjs`).
+
+Security notes:
+- A thief who relays a genuine quote and then edits the page can at most get a release for the real company's own truck. It doesn't open the door for theirs.
+- The visitor's AI key never reaches our servers; a browser test sets a marker key and checks every request. On loopback hosts only, the sponsor runtime keeps the key in a cookie so local ports share settings; a deployed https site never sets it, and our servers never read cookies.
+- Locally, releases live in memory; the deployed desk needs durable storage for the used-once check.
+
 Work in progress: the driver, dock guard and "Try to steal this load" views still use sample data.
 
 ## Test with a real model

@@ -1,4 +1,4 @@
-// The desk page around the sponsor runtime. Offer cards come from the check; driver, dock and thief views are samples until build steps 3-5.
+// The desk page around the sponsor runtime. Offer cards come from the check; releases and the dock come from the desk's server (release.mjs). The thief view is a sample until build step 5.
 const $ = s => document.querySelector(s), wait = ms => new Promise(r => setTimeout(r, matchMedia("(prefers-reduced-motion:reduce)").matches ? 0 : ms));
 const el = (tag, cls, text) => Object.assign(document.createElement(tag), cls ? { className: cls } : {}, text != null ? { textContent: text } : {});
 const usd = n => "$" + Number(n).toLocaleString("en-US");
@@ -34,7 +34,7 @@ const host = u => u ? new URL(u).host : "no site on record";
 // The check (gate.js) is the only source of these cards: nothing here decides a verdict.
 function onVerdict(rows) {
   release = null; drawDriver(); $(".hero").hidden = true; $("#decision").replaceChildren();
-  const offers = rows.filter(r => r.carrier).map(r => ({ name: r.carrier, dot: r.dot, price: r.priceUsd, eta: r.arrivesAt, from: host(r.origin), home: host(r.home), ok: r.verdict === "CLEAR", confirmed: r.confirmed, reasons: r.reasons }));
+  const offers = rows.filter(r => r.carrier).map(r => ({ name: r.carrier, dot: r.dot, price: r.priceUsd, eta: r.arrivesAt, from: host(r.origin), home: host(r.home), ok: r.verdict === "CLEAR", confirmed: r.confirmed, reasons: r.reasons, truck: r.truck }));
   $("#slips").replaceChildren(...offers.map(o => slip(o)));
   for (const r of rows) if (!r.carrier) log("Envoy", `Did not contact ${host(r.origin)}`, true);
   for (const o of offers) {
@@ -43,10 +43,16 @@ function onVerdict(rows) {
   }
   const good = offers.find(o => o.ok);
   if (!good) return;
-  // shortcut: truck, slot and release code are sample values until the release server (build step 3).
   const c = el("div", "choice"), t = el("div");
-  t.append(el("h3", "", `Release L-4471 to ${good.name}?`), el("p", "", `USDOT ${good.dot}, confirmed by ${good.home}. After you sign, the driver gets a code to show at the dock. Truck PF-212. The release works for this truck and load only, and expires at 12:30.`));
-  c.append(t, button("solid", "Approve and sign release", () => { release = "PF212-4471-K7"; log("Clerk", "Signed the release for truck PF-212"); c.replaceChildren(el("h3", "", "Release signed"), button("solid", "See it as the driver", () => show("driver"))); drawDriver(); }));
+  t.append(el("h3", "", `Release L-4471 to ${good.name}?`), el("p", "", `USDOT ${good.dot}, truck ${good.truck}, confirmed by ${good.home}. Before signing, the desk's server asks ${good.home} again for itself. The driver then gets a code that works for this truck and load only, once, for 4 hours.`));
+  const approve = button("solid", "Approve and sign release", async () => {
+    approve.disabled = true; approve.textContent = `Asking ${good.home} again…`;
+    let r; try { r = await (await fetch("api/release", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ loadId: "L-4471", dot: good.dot }) })).json(); } catch { r = { released: false, reasons: ["the desk's server did not answer"] }; }
+    if (!r.released) { log("Clerk", `Did not sign: ${(r.reasons || ["unknown"]).join("; ")}`, true); c.replaceChildren(el("h3", "", "Not signed"), el("p", "", cap((r.reasons || []).join("; ")))); return; }
+    release = r; log("Clerk", `Asked ${good.home} again, then signed release ${r.code} for truck ${r.claims.truck}`);
+    c.replaceChildren(el("h3", "", "Release signed"), button("solid", "See it as the driver", () => show("driver"))); drawDriver();
+  });
+  c.append(t, approve);
   $("#decision").append(c);
 }
 // Partner replies, as the runtime traced them. Code flags a reply that tries to instruct the AI; it never changes a verdict.
@@ -68,18 +74,28 @@ function drawDriver() {
   if (!release) { d.append(el("h1", "", "No release yet"), el("p", "lead", "The dispatcher has to clear a carrier and sign first."), button("solid", "Go to the dispatcher", () => show("dispatcher"))); }
   else {
     const p = el("div", "pass"), top = el("div", "half offer"), low = el("div", "half answer"), dl = el("dl");
-    for (const [k, v] of [["Load", "L-4471"], ["Truck", "PF-212"], ["Unload at", "Lakeside, 12:00"], ["Valid until", "12:30 today"]]) { const x = el("div"); x.append(el("dt", "", k), el("dd", "", v)); dl.append(x); }
-    top.append(el("h2", "", "Prairie Fern Transport LLC"), dl); low.append(el("p", "", "Show this code at the dock"), el("p", "code", release)); p.append(top, low);
+    const c = release.claims;
+    for (const [k, v] of [["Load", c.loadId], ["Truck", c.truck], ["Unload at", "Lakeside Warehouse"], ["Valid until", until(c.expiresAt)]]) { const x = el("div"); x.append(el("dt", "", k), el("dd", "", v)); dl.append(x); }
+    top.append(el("h2", "", c.carrier), dl); low.append(el("p", "", "Show this code at the dock"), el("p", "code", release.code)); p.append(top, low);
     d.append(el("h1", "", "Your release"), el("p", "lead", "Signed by your dispatcher through Waybill, for this truck and load only."), p, button("solid next", "Next: check it at the dock", () => show("guard")));
   }
-  const t = $("#tries"); t.replaceChildren(); $("#gate").replaceChildren(); $("#code").value = release || ""; $("#tries-label").hidden = !release;
-  if (release) for (const [label, code] of [["This driver's release", release], ["Edited by hand", "PF212-4471-K8"], ["Yesterday's release", "PF212-4470-C2"]]) { const b = button("plain", label, () => { for (const x of t.children) x.setAttribute("aria-pressed", x === b); $("#code").value = code; gate(label); }); b.setAttribute("aria-pressed", false); t.append(b); }
+  const t = $("#tries"); t.replaceChildren(); $("#gate").replaceChildren(); $("#code").value = release?.code || ""; $("#plate").value = release?.claims.truck || ""; $("#tries-label").hidden = !release;
+  if (!release) return;
+  const edited = release.code.slice(0, -1) + (release.code.endsWith("Z") ? "Y" : "Z");
+  // The wrong-truck try comes first in the list: the real one opens the door once, then reads "already used".
+  for (const [label, code, plate] of [["The real release", release.code, release.claims.truck], ["Edited by hand", edited, release.claims.truck], ["Right code, another truck", release.code, "HF-07"]]) {
+    const b = button("plain", label, () => { for (const x of t.children) x.setAttribute("aria-pressed", x === b); $("#code").value = code; $("#plate").value = plate; gate(label); });
+    b.setAttribute("aria-pressed", false); t.append(b);
+  }
 }
-function gate(label) {
-  const v = $("#code").value.trim(), ok = release && v === release;
-  const g = el("div", "gate " + (ok ? "yes" : "stop"));
-  if (typeof label === "string") g.append(el("p", "what", `Checked: ${label} (${v})`));
-  g.append(el("h2", "", ok ? "Open the door" : "Stop"), el("p", "", ok ? "Signed, unchanged and valid until 12:30. Check that the truck is PF-212." : v === "PF212-4470-C2" ? "This release expired yesterday." : "This code was changed or never issued. Don't load the truck; call the dispatcher."));
+const until = ms => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+// The desk's server decides at the dock: signature, expiry, truck, and whether it was used before.
+async function gate(label) {
+  const code = $("#code").value.trim(), truck = $("#plate").value.trim();
+  let r; try { r = await (await fetch("api/admit", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, truck }) })).json(); } catch { r = { admit: false, reason: "The desk's server did not answer. Don't load the truck; call the dispatcher." }; }
+  const g = el("div", "gate " + (r.admit ? "yes" : "stop"));
+  if (typeof label === "string") g.append(el("p", "what", `Checked: ${label} (${code}, truck ${truck || "none"})`));
+  g.append(el("h2", "", r.admit ? "Open the door" : "Stop"), el("p", "", r.admit ? `Signed for ${r.claims.carrier}, truck ${r.claims.truck}, load ${r.claims.loadId}, valid until ${until(r.claims.expiresAt)}. Now used: it won't open again.` : `${r.reason} Don't load the truck; call the dispatcher.`));
   $("#gate").replaceChildren(g);
 }
 function show(v) {

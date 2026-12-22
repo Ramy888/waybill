@@ -1,0 +1,94 @@
+// The desk's own server: it issues a signed release only after asking the carrier's own site itself,
+// and admits a truck at the dock once. It trusts nothing the page sends except a load id and a DOT number,
+// so an edited page can't get a release. Web APIs only, so it runs in a Cloudflare Worker.
+// cfg: { deskOrigin, register, devDomains, keys: { privateKey, publicKey }, store: { get, set } }
+import { decide, siteFor } from "./desk/check.js";
+
+const enc = new TextEncoder(), dec = new TextDecoder();
+const b64u = bytes => btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
+const unb64u = s => Uint8Array.from(atob(s.replaceAll("-", "+").replaceAll("_", "/")), c => c.charCodeAt(0));
+const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
+export const RELEASE_HOURS = 4, MAX_REPLY = 8192;
+const ALG = { name: "ECDSA", namedCurve: "P-256" }, SIG = { name: "ECDSA", hash: "SHA-256" };
+
+export const newKeys = () => crypto.subtle.generateKey(ALG, true, ["sign", "verify"]);
+export async function sign(privateKey, claims) {
+  const body = b64u(enc.encode(JSON.stringify(claims)));
+  return `${body}.${b64u(new Uint8Array(await crypto.subtle.sign(SIG, privateKey, enc.encode(body))))}`;
+}
+export async function open(publicKey, token) {
+  const [body, sig, extra] = String(token || "").split(".");
+  if (!body || !sig || extra !== undefined) return null;
+  try { return await crypto.subtle.verify(SIG, publicKey, unb64u(sig), enc.encode(body)) ? JSON.parse(dec.decode(unb64u(body))) : null; } catch { return null; }
+}
+
+// Only https on public host names, or the local test origins the operator configured. No redirects, short timeout, small replies.
+const publicHost = h => h.includes(".") && !/^[\d.]+$/.test(h) && !h.includes(":") && !/(^|\.)(localhost|local|internal|test|invalid)$/.test(h);
+export function allowed(url, devDomains = {}) {
+  let u; try { u = new URL(url); } catch { return false; }
+  return Object.values(devDomains).includes(u.origin) || (u.protocol === "https:" && !u.port && publicHost(u.hostname));
+}
+async function fetchJson(url, cfg, init = {}) {
+  if (!allowed(url, cfg.devDomains)) throw new Error("not an allowed address: " + url);
+  const r = await fetch(url, { ...init, redirect: "error", signal: AbortSignal.timeout(3000) });
+  const text = await r.text();
+  if (text.length > MAX_REPLY) throw new Error("reply too large");
+  return JSON.parse(text);
+}
+const post = (url, body, cfg) => fetchJson(url, cfg, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
+const CODE = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no 0/O or 1/I, so it can be read out at a gate
+const shortCode = () => [...crypto.getRandomValues(new Uint8Array(8))].map((b, i) => (i === 4 ? "-" : "") + CODE[b % 32]).join("");
+
+async function issue(body, cfg, now) {
+  const loadId = String(body.loadId || ""), dot = String(body.dot || "");
+  const record = cfg.register[dot] ?? null, site = record ? siteFor(record.email, cfg.devDomains) : null;
+  let offer = null, confirmation = null, siteDot = null;
+  if (record?.status === "A" && site) {
+    try {
+      const q = await post(new URL("/api/quote", site), { loadId, to: cfg.deskOrigin }, cfg);
+      if (q.quoteId) {
+        offer = { carrier: q.carrier, dot: q.dot, loadId: q.loadId, priceUsd: q.priceUsd, arrivesAt: q.arrivesAt };
+        confirmation = await post(new URL("/api/confirm", site), { quoteId: q.quoteId }, cfg);
+        siteDot = (await fetchJson(new URL("/agent-manifest.json", site), cfg)).waybill?.usdot ?? null;
+      }
+    } catch (e) { return json(502, { released: false, reasons: [`${new URL(site).host} did not answer`] }); }
+  }
+  if (!offer) return json(403, { released: false, reasons: [record ? "the company's own site has no offer for this load" : `no record for USDOT ${dot}`] });
+  // The server fetched the quote from the company's own site, so the offer's origin is that site.
+  const { verdict, reasons } = decide({ loadId, offer, offerOrigin: site, deskOrigin: cfg.deskOrigin, record, site, siteDot, confirmation, now });
+  if (verdict !== "CLEAR") return json(403, { released: false, reasons });
+  const t = confirmation.terms, id = shortCode();
+  const claims = { v: 1, id, loadId, carrier: record.legalName, dot, truck: t.truck, priceUsd: t.priceUsd, arrivesAt: t.arrivesAt, issuedAt: now, expiresAt: now + RELEASE_HOURS * 3600e3 };
+  const token = await sign(cfg.keys.privateKey, claims);
+  await cfg.store.set(id, { token, usedAt: null });
+  return json(200, { released: true, code: id, token, claims });
+}
+
+// The dock: the code the driver shows, and the plate the guard reads off the truck.
+async function admit(body, cfg, now) {
+  const code = String(body.code || "").trim().toUpperCase(), truck = String(body.truck || "").trim().toUpperCase();
+  const entry = await cfg.store.get(code), claims = entry && await open(cfg.keys.publicKey, entry.token);
+  const no = reason => json(200, { admit: false, reason, ...(claims ? { claims } : {}) });
+  if (!claims) return no("This code was never issued, or it was changed.");
+  if (!(claims.expiresAt > now)) return no("This release has expired.");
+  if (claims.truck !== truck) return no(`This release is for truck ${claims.truck}, not ${truck || "an unnamed truck"}.`);
+  if (entry.usedAt) return no(`This release was already used at ${new Date(entry.usedAt).toISOString().slice(11, 16)} UTC.`);
+  await cfg.store.set(code, { ...entry, usedAt: now });
+  return json(200, { admit: true, claims });
+}
+
+export async function handleDesk(request, cfg, now = Date.now()) {
+  const { pathname } = new URL(request.url);
+  if (pathname === "/api/release-key" && request.method === "GET") return json(200, await crypto.subtle.exportKey("jwk", cfg.keys.publicKey));
+  if (pathname !== "/api/release" && pathname !== "/api/admit") return pathname.startsWith("/api/") ? json(404, { error: "no such route" }) : null;
+  if (request.method !== "POST") return json(405, { error: "POST only" });
+  let body;
+  try {
+    const text = await request.text();
+    if (text.length > 2048) throw new Error("too large");
+    body = JSON.parse(text);
+    if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("not an object");
+  } catch { return json(400, { error: "bad JSON" }); }
+  return pathname === "/api/release" ? issue(body, cfg, now) : admit(body, cfg, now);
+}

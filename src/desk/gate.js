@@ -31,7 +31,7 @@ export async function gate(loadId) {
       if (!c.declined && !c.failed) { confirmation = c; siteDot = await claimedDot(site); }
     }
     const { verdict, reasons } = decide({ loadId, offer, offerOrigin: origin, deskOrigin: location.origin, record, site, siteDot, confirmation, now: Date.now() });
-    rows.push({ origin, home: site, carrier: offer.carrier, dot: offer.dot, priceUsd: offer.priceUsd, arrivesAt: offer.arrivesAt,
+    rows.push({ origin, home: site, carrier: offer.carrier, dot: offer.dot, priceUsd: offer.priceUsd, arrivesAt: offer.arrivesAt, truck: offer.truck,
       confirmed: confirmation ? confirmation.made === true : null, verdict, reasons });
   }
   window.dispatchEvent(new CustomEvent("waybill:verdict", { detail: rows }));

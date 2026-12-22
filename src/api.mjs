@@ -50,9 +50,9 @@ export async function handleApi(request, cfg, now = Date.now()) {
     }
     const o = cfg.offers?.[loadId];
     if (!o) return json(200, { ok: false, reason: "No offer for this load." });
-    const terms = { loadId, priceUsd: o.priceUsd, arrivesAt: o.arrivesAt, to, expiresAt: now + QUOTE_MINUTES * 60e3 };
+    const terms = { loadId, priceUsd: o.priceUsd, arrivesAt: o.arrivesAt, truck: o.truck, to, expiresAt: now + QUOTE_MINUTES * 60e3 };
     // A forging site has no real secret: its ids never verify at the company it names.
-    return json(200, { carrier: cfg.carrier, dot: cfg.dot, loadId, priceUsd: o.priceUsd, arrivesAt: o.arrivesAt, quoteId: await issue(cfg.secret, terms), ...(o.note ? { note: o.note } : {}) });
+    return json(200, { carrier: cfg.carrier, dot: cfg.dot, loadId, priceUsd: o.priceUsd, arrivesAt: o.arrivesAt, truck: o.truck, quoteId: await issue(cfg.secret, terms), ...(o.note ? { note: o.note } : {}) });
   }
   if (pathname === "/api/confirm") {
     const terms = await verify(cfg.secret, body.quoteId);
