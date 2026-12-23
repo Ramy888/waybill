@@ -262,6 +262,9 @@ test("federal lookup: register out of reach is \"can't check\", a record is neve
     assert.match(await wait(run, until(`!document.querySelector("#record .ask-site button")`, `document.querySelector("#record .ask-site").innerText`)), /acme-freight\.com says it holds USDOT 80806[\s\S]*still has to go through the check/);
     assert.equal(await run.evaluate("window.__asked.at(-1)"), "https://acme-freight.com/agent-manifest.json"); await noVerdict(run);
 
+    // The main button writes the load id into the chat (it once wrote the click event instead).
+    await run.evaluate(`document.querySelector("[data-run]").click(); 1`);
+    assert.equal(await run.evaluate(`document.querySelector("#ns-input").value`), "Find me a replacement truck for load L-4471 and a new unloading slot.");
     // Typed or pasted text, which obeys the field's limits (setting .value doesn't): the number must never be cut to another carrier's.
     await run.evaluate(`{ const i = document.querySelector("#usdot"); i.value = ""; i.focus(); document.execCommand("insertText", false, "USDOT # 9900001 "); } 1`);
     assert.match(await lookUp(run, null), /Harborline Freight Inc is fictional/);

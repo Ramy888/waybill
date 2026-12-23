@@ -72,5 +72,6 @@ The router keeps keys out of the browser. Otari models bill real money, so they 
 ## Credits
 
 - `src/desk/qrcode.mjs`: qrcode-generator 2.0.4 by Kazuhiko Arase, MIT license (header kept in the file).
+- `src/desk/photo/`: photographs by [Michael Odelberth](https://unsplash.com/photos/zEz_fp7-VOc), [Seb Creativo](https://unsplash.com/photos/3jG-UM8IZ40), [Shekai](https://unsplash.com/photos/DrWhgoS3hN8), [67street. art](https://unsplash.com/photos/2EzToBLfQY0) and [Albert Stoynov](https://unsplash.com/photos/oL3wEM0JEwQ), under the [Unsplash License](https://unsplash.com/license). Resized; the road and dock pictures are also brightened.
 
 The browser runtime (copied into `dist/` at build time) and `src/assistant.css` come from [cognizant-ai-labs/agentic-web](https://github.com/cognizant-ai-labs/agentic-web), under the Apache License 2.0.

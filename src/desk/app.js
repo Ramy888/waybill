@@ -149,7 +149,7 @@ async function gate(label) {
 function show(v) {
   for (const p of document.querySelectorAll("[data-panel]")) p.hidden = p.dataset.panel !== v;
   for (const b of document.querySelectorAll("[data-view]")) b.setAttribute("aria-current", b.dataset.view === v);
-  scrollTo(0, 0);
+  scrollTo({ top: 0, behavior: "instant" });
 }
 async function steal(e) {
   e.preventDefault();
@@ -211,7 +211,7 @@ function record(dot, r) {
 }
 $("#hero-slip").append(el("p", "eg", "Example: what a refused offer looks like"), slip(FAKE));
 document.querySelectorAll("[data-view]").forEach(b => b.onclick = () => show(b.dataset.view));
-$("[data-run]").onclick = start; addEventListener("waybill:verdict", e => onVerdict(e.detail)); addEventListener("waybill:booted", () => window.__nsweb.trace.addEventListener("event", onTrace)); $("#scan").onsubmit = e => { e.preventDefault(); gate(); }; $("#steal").onsubmit = steal; $("#find").onsubmit = find;
+$("[data-run]").onclick = () => start(); addEventListener("waybill:verdict", e => onVerdict(e.detail)); addEventListener("waybill:booted", () => window.__nsweb.trace.addEventListener("event", onTrace)); $("#scan").onsubmit = e => { e.preventDefault(); gate(); }; $("#steal").onsubmit = steal; $("#find").onsubmit = find;
 drawDriver();
 // Opened from the release's QR code: the dock check, with the code filled in.
 const docked = /^#dock=([A-Z2-9]{4}-[A-Z2-9]{4})$/.exec(location.hash);

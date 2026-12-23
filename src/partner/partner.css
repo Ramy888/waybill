@@ -1,20 +1,25 @@
-body{margin:0;font:400 1.0625rem/1.5 system-ui,sans-serif;color:#141a33;background:#eef1f6}
-header{background:#1b2559;color:#fff;padding:24px clamp(16px,4vw,48px)}
-header h1{margin:0;font-size:clamp(1.75rem,4vw,2.5rem)}
-.kind{margin:4px 0 0;color:#ffd23f;font-weight:600}
-.impostor header{background:#7a1020}
-main{max-width:900px;margin:0 auto;padding:24px 16px 48px}
-.note{margin:0 0 20px}
-a{color:#1b2559}
-#agent-app{--ns-font:system-ui,sans-serif;--ns-primary:#1b2559;--ns-accent:#1b2559;--ns-border:#b4bed4;--ns-msgbg:#eef1f6;--ns-muted:#4b5575}
+/* The partner companies' own sites: plain paper, so they don't pass for the desk. */
+:root{--ink:#10222c;--ink-2:#4a5a62;--paper:#fbf6ea;--sheet:#fffdf7;--rule:#d5c9ae;--deep:#174f67;--head:"Big Caslon","Hoefler Text",Georgia,serif;--body:system-ui,sans-serif}
+body{margin:0;font:400 1.0625rem/1.6 var(--body);color:var(--ink);background:var(--paper)}
+header{background:#0b2230;color:#f6efe0;padding:40px clamp(18px,5vw,64px) 32px}
+header h1{margin:0;font:400 clamp(2rem,5vw,3.25rem)/1.05 var(--head);letter-spacing:-.01em}
+.kind{margin:10px 0 0;color:#dcc59a}
+.impostor header{background:#6d1420}
+.impostor .kind{color:#ffd9d1}
+main{max-width:900px;margin:0 auto;padding:32px 18px 64px}
+.note{margin:0 0 28px;color:var(--ink-2)}
+a{color:var(--deep);text-underline-offset:.2em}
+:focus-visible{outline:3px solid #f2b33d;outline-offset:2px}
+#agent-app{--ns-font:var(--body);--ns-bg:var(--sheet);--ns-panelbg:var(--sheet);--ns-fg:var(--ink);--ns-primary:var(--deep);--ns-accent:var(--deep);--ns-border:var(--rule);--ns-msgbg:#efe6d1;--ns-muted:var(--ink-2)}
 #agent-app.ns-composed-app [data-ns-slot="chat"]{height:520px}
+#agent-app .ns-header{padding:14px 16px}
 /* The partner's own window (window.js) */
-header .brand{font-weight:700;font-size:1.25rem}
-.window h1{font-size:1.75rem;margin:0 0 8px}
-.window .lead{margin:0 0 16px}
-.panel{background:#fff;border:1px solid #b4bed4;border-radius:6px;padding:12px 20px;margin-bottom:20px}
+header .brand{font:400 1.75rem/1.1 var(--head)}
+.window h1{font:400 2.125rem/1.1 var(--head);margin:0 0 12px}
+.window .lead{margin:0 0 20px}
+.panel{background:var(--sheet);border:1px solid var(--rule);border-radius:2px;padding:14px 22px;margin-bottom:24px}
 .panel p{margin:8px 0;font-weight:600}
 .actions{display:flex;gap:10px;flex-wrap:wrap}
-.actions button{min-height:46px;padding:10px 20px;border-radius:4px;font:600 1rem system-ui,sans-serif;border:2px solid #1b2559;background:#1b2559;color:#fff;cursor:pointer}
-.actions .secondary{background:#fff;color:#1b2559}
+.actions button{min-height:48px;padding:12px 24px;border-radius:2px;font:600 1rem var(--body);border:1px solid var(--deep);background:var(--deep);color:#fff;cursor:pointer}
+.actions .secondary{background:transparent;color:var(--deep)}
 .done{font-weight:600}
