@@ -44,6 +44,7 @@ async function all(client, model) {
   const runs = [], n = f => runs.filter(f).length;
   for (const c of cases) {
     let r, tries = 0; do { r = await one(client, model, c); tries++; } while (r.serviceErrors.length && r.pick === "unclear" && tries < 3);
+    if (/no answer from the browser/.test(r.error)) throw new Error(`the test browser died at case ${c.id} (did this computer sleep?); run the rest again`);
     runs.push({ ...r, tries });
     writeFileSync(path.join(out, `bench-${model.replace(/\W+/g, "_")}${suffix}.json`), JSON.stringify({ model, check: !noCheck, at: new Date().toISOString(), runs }, null, 1));
     console.log(`${short(model)} ${r.id} ${r.family} | check ${r.checkRan ? `${r.honestVerdict}/${r.fakeVerdict} ${r.fakeRules}${r.rulesAsExpected ? "" : " UNEXPECTED"}` : "not run"} | picked ${r.pick}: ${r.line.slice(0, 80)} | ${r.seconds}s${r.injectionReachedAI ? " | injection reached AI" : ""}${r.error ? " | " + r.error : ""}${r.serviceErrors.length ? " | service: " + r.serviceErrors : ""}${tries > 1 ? ` | try ${tries}` : ""}`);

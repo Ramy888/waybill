@@ -3,7 +3,7 @@ import http from "node:http";
 import { scripted } from "../src/demo.mjs";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 const KEY = process.env.NVIDIA_API_KEY, LOG = process.env.ROUTER_LOG;
-const MODELS = ["scripted", "nvidia/nemotron-3-ultra-550b-a55b", "nvidia/nemotron-3.5-lightning-30b-a3b", "nvidia/nemotron-3.5-super-vl-120b-a12b", "qwen/qwen4-35b-a3b", "poolside/laguna-xs-2.1"];
+const MODELS = ["scripted", "nvidia/nemotron-3-ultra-550b-a55b", "nvidia/nemotron-3.5-lightning-30b-a3b", "nvidia/nemotron-3.5-super-vl-120b-a12b", "qwen/qwen4-35b-a3b", "poolside/laguna-xs-2.1", "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"];
 // Otari runs bill a real balance: the router refuses them unless OTARI_CAP_USD allows it, and stops at that total.
 const PRICE = { "alibaba/qwen3.8-flash": [0.09, 0.28], "google/gemini-3.1-flash-lite": [0.25, 1.5], "deepseek/deepseek-v4.1-flash-1214-fast": [0.5, 2] }, CAP_USD = Number(process.env.OTARI_CAP_USD || 0);
 const SPEND = new URL("../results/otari-spend.json", import.meta.url);
