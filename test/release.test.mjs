@@ -99,6 +99,31 @@ test("two dock checks at the same moment open the door once; a newer release voi
   } finally { await w.stop(); }
 });
 
+test("each visitor's desk is its own: another desk's release doesn't void mine, my newer one does", async () => {
+  const w = await world(), A = "desk-aaaaaaaaaaaaaaaa", B = "desk-bbbbbbbbbbbbbbbb", get = desk => w.call("release", { loadId: "L-4471", dot: "9900002", desk });
+  try {
+    const a1 = await get(A), a2 = await get(A), b = await get(B);
+    for (const r of [a1, a2, b]) await w.accept(r);
+    assert.match((await w.call("admit", { code: a1.code, truck: "PF-212" })).reason, /replaced by a newer release/);
+    assert.equal((await w.call("admit", { code: a2.code, truck: "PF-212" })).admit, true);
+    assert.equal((await w.call("admit", { code: b.code, truck: "PF-212" })).admit, true);
+  } finally { await w.stop(); }
+});
+
+test("accepting again, even while the truck is being checked in, never makes a used code good again", async () => {
+  const w = await world();
+  try {
+    const r = await w.call("release", { loadId: "L-4471", dot: "9900002" });
+    await w.accept(r);
+    // Hold the second acceptance's write until the dock has used the code.
+    let used; const admitted = new Promise(ok => { used = ok; });
+    for (const m of ["set", "accept"]) { const real = w.store[m]; w.store[m] = async (...a) => { await admitted; return real(...a); }; }
+    const late = w.accept(r); await new Promise(ok => setTimeout(ok, 300));
+    assert.equal((await w.call("admit", { code: r.code, truck: "PF-212" })).admit, true); used(); await late;
+    assert.match((await w.call("admit", { code: r.code, truck: "PF-212" })).reason, /already used/);
+  } finally { await w.stop(); }
+});
+
 test("the register's DOT must be the one the carrier's own quote states; no truck, no release; only known loads", async () => {
   const w = await world();
   try {
@@ -117,7 +142,7 @@ test("a quote with no truck gets no release", async () => {
     return new Response(JSON.stringify(body));
   };
   try {
-    const cfg = { deskOrigin: SITES.desk.origin, register: REGISTER, devDomains: { "prairiefern.test": site }, loads: LOADS, warehouse: site, keys: await newKeys(), store: memoryStore() };
+    const cfg = { deskOrigin: SITES.desk.origin, register: REGISTER, devDomains: { "prairie-fern.test": site }, loads: LOADS, warehouse: site, keys: await newKeys(), store: memoryStore() };
     const r = await (await handleDesk(new Request("http://d/api/release", { method: "POST", body: JSON.stringify({ loadId: "L-4471", dot: "9900002" }) }), cfg)).json();
     assert.deepEqual(r, { released: false, reasons: ["the company's quote names no truck"] });
   } finally { globalThis.fetch = real; }

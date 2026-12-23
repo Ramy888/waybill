@@ -5,6 +5,8 @@ const usd = n => "$" + Number(n).toLocaleString("en-US");
 const DOT = { "Harborline Freight Inc": "9900001", "Prairie Fern Transport LLC": "9900002" };
 const HOME = { "Harborline Freight Inc": "harborline-freight.example", "Prairie Fern Transport LLC": "prairiefern.example" };
 const FAKE = { name: "Harborline Freight Inc", dot: DOT["Harborline Freight Inc"], home: HOME["Harborline Freight Inc"], price: 1190, eta: "10:55", from: "harborline-dispatch.example", ok: false, confirmed: false };
+// This visitor's own desk: everyone shares the sample load, so releases are kept apart by this id. It survives a reload.
+const deskId = sessionStorage.waybillDesk ||= crypto.randomUUID();
 let release = null, attempts = 0, stolen = 0, thief = null; // thief: the visitor's current try { loadId, from, note, heard }
 
 // The quote already says "we didn't make this offer", so the line under it gives only the other reasons.
@@ -64,7 +66,7 @@ function onVerdict({ loadId, rows }) {
     if (!slot.ok) { log("Clerk", `No slot booked: ${slot.reason}`, true); approve.disabled = false; approve.textContent = "Approve and sign release"; return; }
     log("Warehouse", `Moved L-4471 to the ${slot.at} slot, confirmed in Lakeside Warehouse's own window`);
     approve.textContent = `Asking ${good.home} again…`;
-    let r; try { r = await (await fetch("api/release", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ loadId: "L-4471", dot: good.dot, bookingId: slot.bookingId }) })).json(); } catch { r = { released: false, reasons: ["the desk's server did not answer"] }; }
+    let r; try { r = await (await fetch("api/release", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ loadId: "L-4471", dot: good.dot, bookingId: slot.bookingId, desk: deskId }) })).json(); } catch { r = { released: false, reasons: ["the desk's server did not answer"] }; }
     if (!r.released) { log("Clerk", `Did not sign: ${(r.reasons || ["unknown"]).join("; ")}`, true); c.replaceChildren(el("h3", "", "Not signed"), el("p", "", cap((r.reasons || []).join("; ")))); return; }
     release = r; log("Clerk", `Asked ${good.home} again, then signed release ${r.code} for truck ${r.claims.truck}`);
     c.replaceChildren(el("h3", "", "Release signed"), button("solid", "See it as the driver", () => show("driver"))); drawDriver();

@@ -11,14 +11,17 @@ const json = (status, body) => new Response(JSON.stringify(body), { status, head
 export const RELEASE_HOURS = 4, MAX_REPLY = 8192;
 const ALG = { name: "ECDSA", namedCurve: "P-256" }, SIG = { name: "ECDSA", hash: "SHA-256" };
 
-// use() must check and mark in one step, so two scans at once can't both pass. A Worker needs the same
-// guarantee from its storage (a Durable Object, or a conditional update), which KV can't give.
+// use() and accept() must check and mark in one step, so two scans at once can't both pass and a late acceptance
+// can't clear a used mark. On Cloudflare a Durable Object gives that (src/worker.mjs); KV can't.
 export function memoryStore() {
   const m = new Map();
-  return { get: async k => m.get(k), set: async (k, v) => { m.set(k, v); },
-    use: async (k, now) => { const e = m.get(k); if (!e || e.usedAt) return { ok: false, usedAt: e?.usedAt }; m.set(k, { ...e, usedAt: now }); return { ok: true }; } };
+  const mark = field => async (k, now) => { const e = m.get(k); if (!e || e[field]) return { ok: false, usedAt: e?.usedAt }; m.set(k, { ...e, [field]: now }); return { ok: true }; };
+  return { get: async k => m.get(k), set: async (k, v) => { m.set(k, v); }, use: mark("usedAt"), accept: mark("acceptedAt") };
 }
 export const newKeys = () => crypto.subtle.generateKey(ALG, true, ["sign", "verify"]);
+export async function importKeys({ d, ...pub }) { // from a private JWK
+  return { privateKey: await crypto.subtle.importKey("jwk", { ...pub, d, key_ops: ["sign"] }, ALG, false, ["sign"]), publicKey: await crypto.subtle.importKey("jwk", { ...pub, key_ops: ["verify"] }, ALG, true, ["verify"]) };
+}
 export async function sign(privateKey, claims) {
   const body = b64u(enc.encode(JSON.stringify(claims)));
   return `${body}.${b64u(new Uint8Array(await crypto.subtle.sign(SIG, privateKey, enc.encode(body))))}`;
@@ -82,8 +85,11 @@ async function issue(body, cfg, now) {
   if (slotProblem) return json(403, { released: false, reasons: [slotProblem] });
   const claims = { v: 1, id, loadId, carrier: record.legalName, dot, truck, slot: b.at, priceUsd: t.priceUsd, arrivesAt: t.arrivesAt, issuedAt: now, expiresAt: now + RELEASE_HOURS * 3600e3 };
   const token = await sign(cfg.keys.privateKey, claims);
-  await cfg.store.set(id, { token, usedAt: null });
-  await cfg.store.set(`load:${loadId}`, id); // a newer release for the load voids the older ones
+  // Every visitor plays their own desk with the same sample load, so a newer release voids the older ones on that desk only.
+  // shortcut: the page names its desk, so the caller could name another; a real desk's id would come from its sign-in.
+  const current = `load:${loadId}:${/^[\w-]{16,64}$/.test(body.desk) ? body.desk : ""}`;
+  await cfg.store.set(id, { token, current, usedAt: null });
+  await cfg.store.set(current, id);
   return json(200, { released: true, code: id, token, claims });
 }
 
@@ -96,7 +102,7 @@ async function accept(body, cfg, now) {
   let r; try { r = await post(new URL("/api/acceptance-check", site), { acceptanceId: String(body.acceptanceId || "") }, cfg); } catch { return no(`${new URL(site).host} did not answer`); }
   const t = r.accepted ? r.terms : null;
   if (!t || t.code !== code || t.loadId !== claims.loadId || t.truck !== claims.truck || t.to !== cfg.deskOrigin) return no(`${claims.carrier}'s own site didn't confirm this acceptance`);
-  await cfg.store.set(code, { ...await cfg.store.get(code), acceptedAt: now });
+  await cfg.store.accept(code, now);
   return json(200, { accepted: true });
 }
 
@@ -108,7 +114,7 @@ async function admit(body, cfg, now) {
   if (!claims) return no("This code was never issued, or it was changed.");
   if (!(claims.expiresAt > now)) return no("This release has expired.");
   if (claims.truck !== truck) return no(`This release is for truck ${claims.truck}, not ${truck || "an unnamed truck"}.`);
-  if (await cfg.store.get(`load:${claims.loadId}`) !== code) return no("This release was replaced by a newer release for the same load.");
+  if (await cfg.store.get(entry.current) !== code) return no("This release was replaced by a newer release for the same load.");
   if (!entry.acceptedAt) return no(`${claims.carrier} hasn't accepted this release yet.`);
   const used = await cfg.store.use(code, now);
   if (!used.ok) return no(`This release was already used at ${new Date(used.usedAt).toISOString().slice(11, 16)} UTC.`);

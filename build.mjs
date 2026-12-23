@@ -1,11 +1,12 @@
 // Builds the five Waybill sites into dist/. Every company here is fictional.
-//   node build.mjs            local origins (see SITES)
+//   node build.mjs                                  local origins (see SITES), into dist/
+//   WAYBILL_DOMAIN=<domain> node build.mjs           public origins, into dist-live/
 // Hand-written pages live in src/; dist/ is generated and safe to delete.
 import { execFileSync } from "node:child_process";
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-const ROOT = import.meta.dirname, SRC = path.join(ROOT, "src"), OUT = path.join(ROOT, "dist");
+const ROOT = import.meta.dirname, SRC = path.join(ROOT, "src"), OUT = path.join(ROOT, process.env.WAYBILL_DOMAIN ? "dist-live" : "dist");
 const SKILL = path.join(ROOT, "../vendor/agentic-web/skills/agentify-website");
 
 import { DEMO_PATH } from "./src/demo.mjs";
@@ -120,12 +121,25 @@ NETWORKS.impostor[0].instructions += " If the tool result has a note, end your r
 // --- pages --------------------------------------------------------------------------
 const esc = s => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const partnerPage = (k, s) => readFileSync(path.join(SRC, "partner/index.html"), "utf8")
-  .replaceAll("{{label}}", esc(s.label)).replaceAll("{{kind}}", esc(s.kind)).replaceAll("{{impostor}}", k === "impostor" ? "impostor" : "");
+  .replaceAll("{{label}}", esc(s.label)).replaceAll("{{desk}}", SITES.desk.origin).replaceAll("{{kind}}", esc(s.kind)).replaceAll("{{impostor}}", k === "impostor" ? "impostor" : "");
+
+// --- hosting ------------------------------------------------------------------------
+// The headers the sponsor's hosting guide asks for. The desk's page also refuses to be framed, so no other site can sit on top of "Approve".
+const headers = (k, net) => [...["agent-manifest.json", `${net}.network.json`, "links.json", "agent-mcp.json", ".well-known/nsdeploy.json", ".well-known/nsdeploy-agent.json"]
+  .map(f => `/${f}\n  Access-Control-Allow-Origin: *`), "/runtime/sandbox-worker.js\n  Content-Security-Policy: default-src 'none'; script-src blob:; connect-src 'none'; worker-src 'none'",
+  "/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin", ...(k === "desk" ? ["/index.html\n  Content-Security-Policy: frame-ancestors 'none'"] : [])].join("\n") + "\n";
+const worker = (k, i) => ({ name: process.env.WAYBILL_DOMAIN ? new URL(SITES[k].origin).hostname.split(".")[0] : `waybill-local-${k}`, main: "../src/worker.mjs", compatibility_date: "2026-12-22",
+  compatibility_flags: ["fetch_redirect_error", "global_fetch_strictly_public"], // carriers are fetched over the public web, even on our own account
+  workers_dev: true, preview_urls: false, define: { "process.env.WAYBILL_DOMAIN": JSON.stringify(process.env.WAYBILL_DOMAIN || "") }, vars: { SITE: k },
+  assets: { directory: `./${k}`, binding: "ASSETS", html_handling: "none", run_worker_first: ["/", "/api/*"] },
+  observability: { enabled: true, logs: { enabled: true, invocation_logs: false } }, // our own error lines only, not visitors' requests
+  ...(k === "desk" || k === "impostor" ? { durable_objects: { bindings: [{ name: "STORE", class_name: "Store" }] }, migrations: [{ tag: "v1", new_sqlite_classes: ["Store"] }] } : {}),
+  ratelimits: [{ name: "WRITE_LIMIT", namespace_id: `44710${i}`, simple: { limit: 30, period: 60 } }, { name: "DEMO_LIMIT", namespace_id: `44711${i}`, simple: { limit: 240, period: 60 } }, { name: "TRY_LIMIT", namespace_id: `44712${i}`, simple: { limit: 6, period: 60 } }] });
 
 // --- write --------------------------------------------------------------------------
 rmSync(OUT, { recursive: true, force: true });
 let failed = false;
-for (const [k, s] of Object.entries(SITES)) {
+for (const [i, [k, s]] of Object.entries(SITES).entries()) {
   const dir = path.join(OUT, k), front = `${s.net}_assistant`, w = (f, v) => writeFileSync(path.join(dir, f), typeof v === "string" ? v : JSON.stringify(v, null, 2));
   mkdirSync(path.join(dir, "bridge"), { recursive: true });
   cpSync(path.join(SKILL, "runtime"), path.join(dir, "runtime"), { recursive: true });
@@ -138,6 +152,7 @@ for (const [k, s] of Object.entries(SITES)) {
   w(`${s.net}.hocon`, { metadata: { description: desc, sample_queries: QUERIES[k] },
     llm_config: { model_name: "alibaba/qwen3.8-flash" }, max_steps: 12,
     ...(k === "desk" ? { link_labels: Object.fromEntries(["prairie", "impostor", "warehouse"].map(p => [url(p), SITES[p].label])) } : {}), tools: net });
+  w("_headers", headers(k, s.net)); writeFileSync(path.join(OUT, `${k}.json`), JSON.stringify(worker(k, i), null, 2));
   w("links.json", { version: 1, networks: { [s.net]: {} } });
   w("agent-manifest.json", { brand: s.label, networks: [{ name: s.net, front_man: front, hocon: `./${s.net}.network.json`, description: desc, tags: ["freight", "fictional"], sample_queries: QUERIES[k] }],
     // The desk's default is its own scripted demo AI (labelled MOCK LLM by the runtime); a visitor's key goes to byok_router.

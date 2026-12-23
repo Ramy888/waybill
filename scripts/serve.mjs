@@ -7,7 +7,7 @@ import path from "node:path";
 import { appendFileSync } from "node:fs";
 import { handleApi, handleWarehouse, plantStore } from "../src/api.mjs";
 import { handleDemo } from "../src/demo.mjs";
-import { handleDesk, newKeys, memoryStore } from "../src/release.mjs";
+import { handleDesk, importKeys, newKeys, memoryStore } from "../src/release.mjs";
 import { SITES, REGISTER, DEV_DOMAINS, LOADS, WAREHOUSE, SLOTS, carriers } from "../src/world.mjs";
 import { siteFor } from "../src/desk/check.js";
 
@@ -22,10 +22,7 @@ const c = carriers(process.env)[site], cfg = c && { ...c, secret: process.env[`W
   ...(site === "impostor" ? { plants: plantStore(), deskOrigin: SITES.desk.origin } : {}) };
 // The desk's release key: WAYBILL_RELEASE_KEY (a private JWK) or a fresh pair for this run. Releases live in memory here.
 async function deskKeys() {
-  const jwk = process.env.WAYBILL_RELEASE_KEY && JSON.parse(process.env.WAYBILL_RELEASE_KEY);
-  if (!jwk) return newKeys();
-  const alg = { name: "ECDSA", namedCurve: "P-256" }, { d, ...pub } = jwk;
-  return { privateKey: await crypto.subtle.importKey("jwk", jwk, alg, false, ["sign"]), publicKey: await crypto.subtle.importKey("jwk", { ...pub, key_ops: ["verify"] }, alg, true, ["verify"]) };
+  return process.env.WAYBILL_RELEASE_KEY ? importKeys(JSON.parse(process.env.WAYBILL_RELEASE_KEY)) : newKeys();
 }
 const desk = site === "desk" && { deskOrigin: SITES.desk.origin, register: REGISTER, devDomains: DEV_DOMAINS, loads: LOADS, warehouse: siteFor(WAREHOUSE.email, DEV_DOMAINS), keys: await deskKeys(), store: memoryStore() };
 const wh = site === "warehouse" && { secret: process.env.WAYBILL_SECRET_WAREHOUSE || randomBytes(32).toString("hex"), slots: SLOTS, loads: LOADS };

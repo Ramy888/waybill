@@ -38,11 +38,10 @@ async function readJson(request) {
 }
 
 // The impostor's store of thieves' tries: one hour each, capped, rate-limited.
-// shortcut: one process and one global rate; a shared store and per-visitor limits come with the deploy (step 9).
+// The rate here is for everyone together; src/worker.mjs limits each visitor and keeps m in a Durable Object.
 const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // 32 characters, all inside the load id's [A-Z2-9]
 export const TRY_HOURS = 1;
-export function plantStore({ max = 500, perMinute = 30 } = {}) {
-  const m = new Map();
+export function plantStore({ max = 500, perMinute = 30, m = new Map() } = {}) {
   return {
     get: async code => m.get(code),
     add: async (p, now) => {

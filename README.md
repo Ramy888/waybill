@@ -45,9 +45,22 @@ Security notes:
 - The visitor's AI key never reaches our servers; a browser test sets a marker key and checks every request. On loopback hosts only, the sponsor runtime keeps the key in a cookie so local ports share settings; a deployed https site never sets it, and our servers never read cookies.
 - The dock code is checked by the desk's server, which holds the signed release behind it. A newer release for a load voids the older ones, and a code opens the door once, even when scanned twice at the same moment.
 - The server signs only for the sample loads, and only when the DOT number in the register is the one the carrier's own quote states and the quote names a truck.
-- Locally, releases live in memory. Deployed, the used-once check needs storage that checks and marks in one step (a Durable Object or a conditional update), not KV.
+- Locally, releases live in memory. Deployed, they live in a Durable Object, which checks and marks a code in one step.
+- There is no sign-in: each visitor plays their own desk, named by a random id in their browser, so one visitor's release doesn't void another's. A real desk would take that id from its sign-in.
 
 The release shows a QR code that opens the dock check with the code filled in; the code travels after the `#`, which browsers never send to a server.
+
+## Deploy
+
+Each site is its own Cloudflare Worker (`src/worker.mjs`), on its own origin, with its own signing key.
+
+```
+WAYBILL_DOMAIN=<your subdomain>.workers.dev CLOUDFLARE_ACCOUNT_ID=<id> node scripts/deploy.mjs
+WAYBILL_DOMAIN=<your subdomain>.workers.dev node --test test/browser.test.mjs   # the browser tests, on the deployed sites
+WAYBILL_WORKERS=1 node --test test/browser.test.mjs                             # the Worker code on this computer
+```
+
+The first deploy makes each site's key and sends it straight to Cloudflare; it is never printed or saved. A site without its key refuses to work. Releases, dock checks, fake offers and the demo AI are rate-limited per visitor.
 
 ## No key needed
 
