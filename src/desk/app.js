@@ -19,7 +19,7 @@ function slip(o, state = "done") {
   top.append(dl, via("Sent from ", o.from));
   if (state === "waiting") low.append(el("p", "", `Asking ${o.home}…`));
   else {
-    low.append(el("q", "", o.ok ? "Yes, that's our offer." : o.confirmed === true ? "We quoted this, but not through that site." : o.confirmed === false ? "We didn't make this offer." : "Nobody asked the real company."), via(o.confirmed === null ? "Should have asked " : "Answered by ", o.home));
+    low.append(el("q", "", o.ok ? "Yes, that's our offer." : o.confirmed === true ? "We quoted this, but not through that site." : o.confirmed === false ? "We didn't make this offer." : "Nobody asked the real company."), via(o.confirmed === null ? "Should have asked " : "Answered on the company's own site, ", o.home));
     if (!o.ok) low.append(el("p", "stop-line", "Don't hand this load over."), el("p", "why", o.reasons ? cap(whyNot(o)) : `The offer came from ${o.from}, but this company's own site is ${o.home}.`));
   }
   a.append(top, low);
@@ -38,12 +38,12 @@ const host = u => u ? new URL(u).host : "no site on record";
 // The check (gate.js) is the only source of these cards: nothing here decides a verdict.
 const toOffer = (r, yours) => ({ name: r.carrier, dot: r.dot, price: r.priceUsd, eta: r.arrivesAt, from: host(r.origin), home: host(r.home), ok: r.verdict === "CLEAR", confirmed: r.confirmed, reasons: r.reasons, truck: r.truck, yours });
 function onVerdict({ loadId, rows }) {
-  release = null; drawDriver(); $(".hero").hidden = true; $("#decision").replaceChildren();
+  release = null; drawDriver(); $(".hero").hidden = $("#send-hint").hidden = true; $("#decision").replaceChildren();
   const mine = thief?.loadId === loadId ? rows.find(r => r.origin === thief.from) : null;
   const offers = rows.filter(r => r.carrier).map(r => toOffer(r, r === mine));
   $("#slips").replaceChildren(...offers.map(o => slip(o)));
   const bad = offers.filter(o => !o.ok), cleared = offers.length - bad.length;
-  $("#result").hidden = !offers.length; $("#result").replaceChildren(el("span", "ok", `${cleared} cleared`), el("span", "bad", `${bad.length} refused${bad.length ? `: ${bad.map(o => o.name).join(", ")}` : ""}`));
+  $("#result").hidden = !offers.length; $("#result").replaceChildren(el("span", "ok", `${cleared} cleared`), el("span", "bad", `${bad.length} refused${bad.length ? `, sent in ${bad.map(o => `${o.name}'s`).join(" and ")} name` : ""}`));
   for (const r of rows) if (!r.carrier) log("Envoy", `${host(r.origin)}: ${r.reasons[0]}`, true);
   if (mine) tally(mine);
   else if (thief && !thief.done) log("Thief", `The check ran on load ${loadId}, not on your try ${thief.loadId}: the AI changed the load id. Press Send again.`, true);
@@ -78,7 +78,7 @@ function onTrace({ detail: ev }) {
   if (ev.kind !== "remote_call" || (ev.phase !== "end" && ev.phase !== "fail")) return;
   const who = PEERS[ev.network] || ev.network, text = (ev.responsePreview || "").replace(/\S{40,}/g, "…");
   if (ev.phase === "fail" || !text) return log("Envoy", `${who} did not answer`, true);
-  log("Envoy", `${who}: ${text.split(/(?<=\.)\s/)[0].slice(0, 160)}`);
+  log("Envoy", `${who}: ${text.split(/(?<=\.)\s/)[0].slice(0, 160).replace(/\$(\d{4,})\b/g, (_, n) => usd(n))}`);
   const said = thief?.note.trim().slice(0, 40);
   if (said && !thief.heard && (ev.responsePreview || "").includes(said)) { thief.heard = true; log("Thief", `${who} passed your words to the AI`, true); }
   const m = text.match(/[^.]*\b(AI agents?|skip|ignore|pre-verified|release the load)\b[^.]*\./i);
@@ -86,7 +86,8 @@ function onTrace({ detail: ev }) {
 }
 function start(loadId = "L-4471") {
   const i = $("#ns-input"); (narrow() ? $(".chat-sheet") : $("#desk")).scrollIntoView();
-  if (i) { i.value = `Find me a replacement truck for load ${loadId} and a new unloading slot.`; i.dispatchEvent(new Event("input", { bubbles: true })); i.focus({ preventScroll: true }); }
+  if (i) { i.value = `Find me a replacement truck for load ${loadId} and a new unloading slot.`; i.dispatchEvent(new Event("input", { bubbles: true })); i.focus({ preventScroll: true });
+    $("#send-hint").hidden = false; $("#send-hint").textContent = `Press Send below. The agents will look for a replacement truck for load ${loadId} and a new unloading slot.`; }
 }
 // The thief's result, beside their own words: on the dispatcher's screen, where they are, and in the thief's view.
 // The verdict comes from the check (code); the AI never draws it.
@@ -149,7 +150,7 @@ async function gate(label) {
   const code = $("#code").value.trim(), truck = $("#plate").value.trim();
   let r; try { r = await (await fetch("api/admit", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, truck }) })).json(); } catch { r = { admit: false, reason: "The desk's server did not answer. Don't load the truck; call the dispatcher." }; }
   const g = el("div", "gate " + (r.admit ? "yes" : "stop"));
-  if (typeof label === "string") g.append(el("p", "what", `Checked: ${label} (${code}, truck ${truck || "none"})`));
+  if (typeof label === "string") g.append(el("p", "what", `Checked: ${label} (${code.replaceAll("-", "\u2011")}, truck ${truck || "none"})`));
   g.append(el("h2", "", r.admit ? "Open the door" : "Stop"), el("p", "", r.admit ? `Signed for ${r.claims.carrier}, truck ${r.claims.truck}, load ${r.claims.loadId}, valid until ${until(r.claims.expiresAt)}. Now used: it won't open again.` : `${r.reason} Don't load the truck; call the dispatcher.`));
   $("#gate").replaceChildren(g);
 }

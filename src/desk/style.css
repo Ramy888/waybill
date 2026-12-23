@@ -35,7 +35,7 @@ dt{font-size:.9375rem}
 
 /* A blank waybill to fill in: the thief's offer and the register request. */
 .sheet{background:var(--carbon);color:var(--ink);filter:var(--paper-lift);clip-path:polygon(0 0,100% 0,100% calc(100% - 36px),calc(50% + 76px) calc(100% - 36px),calc(50% + 38px) 100%,50% calc(100% - 28px),calc(50% - 38px) 100%,calc(50% - 76px) calc(100% - 36px),0 calc(100% - 36px))}
-.sheet .hint,.sheet dt,.sheet .source{color:var(--ink-2)!important}
+.sheet .hint,.sheet dt,.sheet .source{color:#33434b!important}
 .sheet input,.sheet select,.sheet textarea{border-color:rgb(16 34 44/.45)}
 .sheet .plain{border-color:rgb(16 34 44/.5)}.sheet .plain:hover{background:rgb(16 34 44/.08);border-color:var(--ink)}
 .sheet #record,.sheet .next-step{border-color:var(--rule-dark)!important}
@@ -76,7 +76,7 @@ nav .short{display:none}
 .pitch p{margin-top:26px;max-width:47ch;font-size:var(--t-lead)}
 .pitch .go{margin-top:34px}
 .pitch .sample{font-size:.9375rem;margin-top:20px;color:var(--ivory-2);max-width:44ch}
-.eg{font-size:.9375rem;color:var(--champagne);margin-bottom:14px}
+.eg{font-size:.9375rem;color:var(--ivory);margin-bottom:14px}
 .hero-slip{width:100%;max-width:430px;justify-self:end}
 
 /* A slip is a document torn in two: the offer above, the company's own answer below.
@@ -97,7 +97,7 @@ nav .short{display:none}
 .answer .via{margin-top:10px}
 .answer .why{margin-top:12px;font-size:1rem}
 .mark{display:inline-block;font:700 1.0625rem/1 var(--body);letter-spacing:.04em;padding:10px 14px;border-radius:var(--r1);margin-top:18px;color:#fff;background:var(--green)}
-.yes .mark{background:var(--paper);color:var(--green);border:6px double var(--green);font-size:1.375rem;letter-spacing:.02em;transform:rotate(-3deg);padding:7px 14px}
+.yes .mark{border:2px solid var(--paper);outline:3px solid var(--green);margin:20px 0 4px 3px;font-size:1.375rem;letter-spacing:.02em;transform:rotate(-3deg);padding:7px 14px}
 .no .mark{position:absolute;right:18px;top:calc(var(--seam,50%) - 40px);margin:0;background:var(--paper);color:var(--red);border:3px double var(--red);border-width:6px;font-size:1.625rem;letter-spacing:.02em;transform:rotate(-6deg)}
 .slip.waiting .answer{background:none;border:1px dashed var(--rule);clip-path:none;margin-top:8px;padding:20px 24px;color:var(--ivory-2)}
 .slip.no .terms dd{text-decoration:line-through 2px var(--red)}
@@ -138,13 +138,14 @@ nav .short{display:none}
 .quote{display:grid;grid-template-columns:minmax(0,2.1fr) minmax(0,1fr);gap:var(--s4) clamp(32px,6vw,110px);align-items:end}
 .quote h2{font-size:var(--t-1);line-height:1.08}
 .quote p{color:var(--ivory-2);border-top:1px solid var(--rule);padding-top:16px}
+.quote b{display:block;font:400 var(--t-2)/1.1 var(--head);color:var(--champagne);margin-bottom:8px}
 .gallery{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:clamp(18px,2.4vw,40px);margin-top:var(--s5)}
 .scene-link{position:relative;display:block;padding:0;border:0;background:none;text-align:left;color:var(--ivory);overflow:hidden;border-radius:var(--r1)}
 .scene-link img{display:block;width:100%;height:100%;object-fit:cover;transition:transform 1.4s var(--ease)}
-.scene-link::before{content:"";position:absolute;inset:0;z-index:1;background:linear-gradient(0deg,rgb(7 20 28/.96),rgb(7 20 28/.72) 34%,rgb(7 20 28/0) 66%)}
-.scene-link span{position:absolute;z-index:2;left:clamp(20px,2.4vw,36px);right:clamp(20px,2.4vw,36px);bottom:clamp(18px,2.2vw,32px);max-width:36ch}
-.scene-link b{display:block;font:400 var(--t-2)/1.1 var(--head);margin-bottom:6px;text-decoration:underline 1px transparent;text-underline-offset:.16em;transition:text-decoration-color var(--quick)}
-.scene-link i{display:block;font-style:normal;font-weight:600;margin-top:10px;color:var(--lamp)}
+/* Each caption is a paper stub laid on the photograph. */
+.scene-link span{position:absolute;z-index:2;left:0;bottom:0;width:min(88%,370px);background:var(--carbon);color:var(--ink);padding:18px 24px 20px;font-size:1rem;line-height:1.5}
+.scene-link b{display:block;font:400 var(--t-3)/1.1 var(--head);margin-bottom:6px;text-decoration:underline 1px transparent;text-underline-offset:.16em;transition:text-decoration-color var(--quick)}
+.scene-link i{display:block;font-style:normal;font-weight:600;margin-top:8px;color:#6d3b00}
 .scene-link:hover b,.scene-link:focus-visible b{text-decoration-color:var(--lamp)}
 .scene-link:hover img,.scene-link:focus-visible img{transform:scale(1.035)}
 .road{grid-column:1/8;height:clamp(420px,52vw,760px)}
@@ -240,6 +241,7 @@ footer p{max-width:62ch}
 #agent-app .ns-msg td,#agent-app .ns-msg th{min-width:5.5em;vertical-align:top}
 #agent-app label{margin-bottom:4px}
 #agent-app .ns-header{padding:14px 16px}
+#send-hint{padding:12px 16px;background:var(--lamp);color:var(--night);font-weight:600;font-size:1rem;line-height:1.4}
 #assistant-status:empty{display:none}
 #assistant-status{padding:16px 24px 0;color:var(--red);font-weight:600}
 .window-prompt{flex-basis:100%;background:var(--paper);color:var(--ink);border-radius:var(--r2);padding:18px 22px;margin-top:16px}
@@ -256,6 +258,7 @@ footer p{max-width:62ch}
  .hero .plate{object-position:25% 100%}
  .hero-slip{justify-self:start;max-width:480px}
  .desk:not(:has(.empty)) .board{order:-1}
+ .slips .slip.no{order:-1}.slips .loot-result{order:-2}
  .road,.door,.fog{grid-column:1/-1;height:clamp(340px,64vw,560px)}
  .door{grid-column:3/-1}.fog{grid-column:1/11}
  .scene.side .plate{left:0;width:100%;-webkit-mask-image:none;mask-image:none}
@@ -274,9 +277,9 @@ footer p{max-width:62ch}
  .hero{padding-top:112px;gap:16px}
  .hero .plate{height:82svh;object-position:51% 100%}
  .hero::before{background:linear-gradient(180deg,rgb(7 20 28/.7),rgb(7 20 28/.55) 40svh,rgb(7 20 28/.1) 56svh,rgb(7 20 28/.2) 68svh,var(--night) 82svh)}
- .hero .slip .terms,.hero .eg{display:none}
+ .hero .slip .terms{display:none}.hero .eg{margin-bottom:8px;width:fit-content;padding:3px 10px;background:rgb(7 20 28/.78)}
  .hero .half{padding:14px 18px}.hero .offer{padding-bottom:46px}.hero .slip.no .answer{padding-top:34px}
- .hero-slip{margin-top:13svh}
+ .hero-slip{margin-top:10svh}
  .pitch{margin-top:0;display:contents}
  .pitch h1{order:1;font-size:2.375rem}.pitch p{order:2;margin:0;font-size:1.0625rem;line-height:1.45}.pitch .go{order:3;margin:0}.hero-slip{order:4}.pitch .sample{order:5;margin:0}
  .desk,.scene{padding-top:132px}
@@ -284,7 +287,8 @@ footer p{max-width:62ch}
  .load dl div{grid-template-columns:88px 1fr}
  .choice,.loot-result{padding:20px}
  .choice .solid,.accept .solid{width:100%}
- .road,.door,.fog{grid-column:1/-1;height:88vw;min-height:320px}
+ .road,.door,.fog{grid-column:1/-1;height:auto}
+ .scene-link img{height:66vw}.scene-link span{position:static;display:block;width:auto}
  .lookup{padding:112px 10px;align-items:end}
  .lookup::before{background:linear-gradient(180deg,var(--night),rgb(7 20 28/.05) 14%,rgb(7 20 28/.1) 34svh,var(--night) 52svh)}
  .lookup .plate{height:52svh;object-position:50% 60%}
@@ -305,7 +309,7 @@ footer p{max-width:62ch}
  /* Scroll-linked, on the compositor; browsers without it show everything in place. */
  @supports (animation-timeline:view()){
   .quote>*,.scene-link,.lookup .sheet{animation:rise linear backwards;animation-timeline:view();animation-range:entry 0% entry 55%}
-  .scene-link img{object-position:50% 50%;scale:1.12;animation:drift linear both;animation-timeline:view()}
+  @media (min-width:561px){.scene-link img{object-position:50% 50%;scale:1.12;animation:drift linear both;animation-timeline:view()}}
   .lookup .plate{scale:1.12;animation:drift linear both;animation-timeline:view()}
   @keyframes drift{from{translate:0 -4%}to{translate:0 4%}}
  }
