@@ -35,8 +35,9 @@ function logRequests(client, file) {
     r.headers = Object.fromEntries(Object.entries({ ...r.headers, ...(q ? q.headers : m.params.headers) }).map(([n, v]) => [n.toLowerCase(), v])); write(r);
   });
 }
-class LiveLauncher extends ChromeLauncher { // also lets the browser reach the deployed sites, and nothing else
-  flags() { return super.flags().filter(f => !f.startsWith("--proxy-server")).map(f => f.startsWith("--host-resolver-rules") ? `${f}, EXCLUDE *.${LIVE}` : f); }
+// Also lets the browser reach the deployed sites, and lets those https pages call the scripted AI on this computer, which Chrome blocks by default.
+class LiveLauncher extends ChromeLauncher {
+  flags() { return super.flags().filter(f => !f.startsWith("--proxy-server")).map(f => f.startsWith("--host-resolver-rules") ? `${f}, EXCLUDE *.${LIVE}` : f.startsWith("--disable-features") ? `${f},LocalNetworkAccessChecks` : f); }
 }
 async function withServers(env, down, fn) {
   const tmp = mkdtempSync(path.join(tmpdir(), "waybill-test-")), reqLog = path.join(tmp, "requests.jsonl");

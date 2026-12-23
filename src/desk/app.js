@@ -10,9 +10,11 @@ const deskId = sessionStorage.waybillDesk ||= crypto.randomUUID();
 let release = null, attempts = 0, stolen = 0, thief = null; // thief: the visitor's current try { loadId, from, note, heard }
 
 // The quote already says "we didn't make this offer", so the line under it gives only the other reasons.
-const whyNot = o => (o.confirmed === false && o.reasons.length > 1 ? o.reasons.filter(r => !/didn't make this offer/.test(r)) : o.reasons).join("; ") + ".";
+const whyNot = o => (o.confirmed === false && o.reasons.length > 1 ? o.reasons.filter(r => !/didn't make this offer/.test(r)) : o.reasons)
+  .map(r => r.replace(/^the offer came from \S+, but this company's own site is \S+$/, "the offer came from a different site")).join("; ") + "."; // the slip names both sites already
 // All text goes in as textContent: the thief's words are never HTML.
-const via = (label, host) => { const p = el("p", "via", label); p.append(el("b", "", host)); return p; };
+const via = (label, host) => { const p = el("p", "via", label); const b = el("b"), dot = (host + ".").indexOf(".");
+  b.append(el("span", "", host.slice(0, dot)), document.createElement("wbr"), el("span", "", host.slice(dot))); p.append(b); return p; }; // an address breaks only after its name
 function slip(o, state = "done") {
   const a = el("article", `slip ${state === "waiting" ? "waiting" : o.ok ? "yes in" : "no in"}`), top = el("div", "half offer"), low = el("div", "half answer"), dl = el("dl", "terms");
   if (o.yours) top.append(el("p", "yours", "Your fake offer"));

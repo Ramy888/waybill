@@ -316,3 +316,4 @@ footer p{max-width:62ch}
 }
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,::before,::after{transition:none!important}}
 @media (prefers-reduced-transparency:reduce){.glass,.bar,.loot-result,.tries .plain{background:var(--ocean);backdrop-filter:none;-webkit-backdrop-filter:none}}
+.via b span{white-space:nowrap}
