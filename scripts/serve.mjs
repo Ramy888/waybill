@@ -26,7 +26,9 @@ async function deskKeys() {
 }
 const desk = site === "desk" && { deskOrigin: SITES.desk.origin, register: REGISTER, devDomains: DEV_DOMAINS, loads: LOADS, warehouse: siteFor(WAREHOUSE.email, DEV_DOMAINS), keys: await deskKeys(), store: memoryStore() };
 const wh = site === "warehouse" && { secret: process.env.WAYBILL_SECRET_WAREHOUSE || randomBytes(32).toString("hex"), slots: SLOTS, loads: LOADS };
-const handler = desk ? async r => (await handleDemo(r)) ?? handleDesk(r, desk) : cfg ? r => handleApi(r, cfg) : wh ? r => handleWarehouse(r, wh) : null;
+// WAYBILL_CASES=1 serves the measured cases (scripts/bench.mjs) by load number.
+const serveCase = process.env.WAYBILL_CASES && (await import("./cases.mjs")).serveCase;
+const handler = desk ? async r => (await handleDemo(r)) ?? handleDesk(r, desk) : cfg ? r => serveCase ? serveCase(site, r, cfg) : handleApi(r, cfg) : wh ? r => handleWarehouse(r, wh) : null;
 // WAYBILL_REQUEST_LOG records every request the desk's server gets, for the test that the visitor's AI key never arrives.
 const logReq = (req, body) => process.env.WAYBILL_REQUEST_LOG && appendFileSync(process.env.WAYBILL_REQUEST_LOG, JSON.stringify({ site, url: req.url, headers: req.headers, body: body?.toString() }) + "\n");
 

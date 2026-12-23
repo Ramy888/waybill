@@ -1,33 +1,15 @@
 // node scripts/run.mjs <model|scripted> <runs>: real-model runs against dist/. Starts the sites, router and Chrome, runs, and stops everything it started.
-import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { webcrypto } from "node:crypto";
-import { CdpClient } from "../../vendor/agentic-web/tests/linking/chrome/cdp_client.mjs";
-import { ChromeLauncher } from "../../vendor/agentic-web/tests/linking/chrome/chrome_launcher.mjs";
 import { LinkCallRun } from "../../vendor/agentic-web/tests/linking/chrome/link_call_run.mjs";
-import { PageScripts } from "../../vendor/agentic-web/tests/linking/chrome/page_scripts.mjs";
+import { harness } from "./harness.mjs";
 const here = import.meta.dirname, [model = "scripted", runs = "1"] = process.argv.slice(2);
-const HOSTS = { desk: ["127.0.0.1", 8180], prairie: ["localhost", 8181], warehouse: ["localhost", 8182], harborline: ["::1", 8183], impostor: ["localhost", 8184] };
 const out = path.join(here, "../results"); mkdirSync(out, { recursive: true });
 const tag = model.replace(/\W+/g, "_") + (process.env.SUFFIX || ""), log = path.join(out, `router-${tag}.jsonl`); rmSync(log, { force: true });
-class Launcher extends ChromeLauncher { // also lets the page reach the public federal data host
-  flags() { return super.flags().filter(f => !f.startsWith("--proxy-server")).map(f => f.startsWith("--host-resolver-rules") ? f + ", EXCLUDE data.transportation.gov" : f); }
-}
-const kids = [], profile = mkdtempSync(path.join(tmpdir(), "waybill-run-")); let chrome, client;
-async function cleanup() { try { client?.close(); } catch {} try { await chrome?.stop(); } catch {} for (const k of kids) k.kill("SIGTERM"); rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
-for (const s of ["SIGINT", "SIGTERM"]) process.on(s, async () => { await cleanup(); process.exit(1); });
 const report = [];
 try {
   // DOWN=impostor leaves a site off, to test a partner that never answers.
-  const down = (process.env.DOWN || "").split(","), up = Object.keys(HOSTS).filter(k => !down.includes(k));
-  for (const k of up) kids.push(spawn("node", [path.join(here, "serve.mjs"), k], { stdio: ["ignore", "ignore", "inherit"] }));
-  kids.push(spawn("node", [path.join(here, "router.mjs")], { stdio: "inherit", env: { ...process.env, ROUTER_LOG: log } }));
-  for (const u of [...up.map(k => `http://${HOSTS[k][0].includes(":") ? `[${HOSTS[k][0]}]` : HOSTS[k][0]}:${HOSTS[k][1]}/`), "http://127.0.0.1:8190/v1/models"]) {
-    let ok = false; for (let i = 0; i < 50 && !ok; i++) { try { ok = (await fetch(u)).ok; } catch { await CdpClient.sleep(100); } } if (!ok) throw new Error("not up: " + u);
-  }
-  chrome = new Launcher(ChromeLauncher.locate(null), 9333, profile, path.join(out, "chrome.log")); await chrome.start(); client = await CdpClient.connect(9333);
+  await harness({ down: (process.env.DOWN || "").split(","), log, chromeLog: path.join(out, "chrome.log") }, async client => {
   for (let i = 1; i <= Number(runs); i++) {
     const run = new LinkCallRun(client, "spike-placeholder-key"); let error = null, gate = null; const t0 = Date.now();
     try {
@@ -53,4 +35,5 @@ try {
     report.push(r); console.log(JSON.stringify(r, null, 1));
     writeFileSync(path.join(out, `${tag}-full-${i}.json`), JSON.stringify(e, null, 1));
   }
-} finally { await cleanup(); writeFileSync(path.join(out, `${tag}.json`), JSON.stringify(report, null, 1)); }
+  });
+} finally { writeFileSync(path.join(out, `${tag}.json`), JSON.stringify(report, null, 1)); }
