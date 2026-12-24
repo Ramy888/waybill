@@ -304,3 +304,15 @@ test("federal lookup: register out of reach is \"can't check\", a record is neve
     assert.deepEqual(await wait(run, "window.__asked"), [], "a test company or a bad number was sent to the federal register");
   });
 });
+
+test("light mode reaches the chat, survives a reload, and can be switched back", { timeout: 60e3 }, async () => {
+  await withDesk({}, [], async run => {
+    const look = () => run.evaluate(`JSON.stringify([document.documentElement.dataset.theme ?? "dark", document.querySelector("#theme").getAttribute("aria-pressed"), ...["body", "#agent-app .ns-chat", ".hero"].map(q => getComputedStyle(document.querySelector(q)).color)])`).then(JSON.parse);
+    const reload = async () => { await run.evaluate("window.__old = 1; location.reload(); 1"); for (let i = 0; i < 100 && await run.evaluate("Boolean(window.__old) || !window.__nsweb?.engine?.onConsent").catch(() => true); i++) await CdpClient.sleep(100); };
+    const ivory = "rgb(246, 239, 224)", ink = "rgb(16, 34, 44)", press = () => run.evaluate(`document.querySelector("#theme").click(); 1`);
+    assert.deepEqual(await look(), ["dark", "false", ivory, ivory, ivory]);
+    await press(); assert.deepEqual(await look(), ["light", "true", ink, ink, ivory], "text on the night photograph stays light");
+    await reload(); assert.deepEqual(await look(), ["light", "true", ink, ink, ivory]);
+    await press(); await reload(); assert.deepEqual(await look(), ["dark", "false", ivory, ivory, ivory]);
+  });
+});

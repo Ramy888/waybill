@@ -228,3 +228,7 @@ drawDriver();
 // Opened from the release's QR code: the dock check, with the code filled in.
 const docked = /^#dock=([A-Z2-9]{4}-[A-Z2-9]{4})$/.exec(location.hash);
 if (docked) { show("guard"); $("#code").value = docked[1]; $("#plate").value = ""; $("#plate").focus(); }
+// Light or dark: dark until the visitor chooses, then remembered in this browser (index.html applies it before the first paint).
+const themed = () => { const light = document.documentElement.dataset.theme === "light"; $("#theme").setAttribute("aria-pressed", light); $("[name=theme-color]").content = light ? "#e4eaea" : "#07141c"; return light; };
+$("#theme").onclick = () => { document.documentElement.dataset.theme = localStorage.waybillTheme = themed() ? "dark" : "light"; themed(); };
+themed();
