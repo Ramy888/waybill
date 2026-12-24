@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{name}}: ask us if an offer is really ours</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assistant.css">
+<link rel="stylesheet" href="partner.css">
+<script type="module" src="boot.js"></script>
+</head>
+<body>
+<header><h1>{{name}}</h1><p class="kind">USDOT {{usdot}}</p></header>
+<main>
+  <p class="note">Did someone offer you a truck in our name? Your agent can ask this site whether the offer is ours. If this site says no, we didn't make it.</p>
+  <p id="assistant-status" role="status"></p>
+  <div id="agent-app"><div data-ns-slot="header"></div><div data-ns-slot="chat"></div><div data-ns-slot="agents"></div><div data-ns-slot="settings"></div></div>
+</main>
+</body>
+</html>

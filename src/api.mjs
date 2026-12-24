@@ -81,7 +81,8 @@ export async function handleApi(request, cfg, now = Date.now()) {
         return json(r.status, await r.json());
       } catch { return json(502, { error: "source did not answer" }); }
     }
-    let o = load && cfg.offers?.[load.base];
+    const own = load?.base ?? loadId; // a carrier's own site (kit/) uses its shippers' load ids, not the demo's
+    let o = Object.hasOwn(cfg.offers ?? {}, own) && cfg.offers[own];
     if (cfg.plants && load?.code) { // a thief's try: the impostor answers with that try only
       const p = await cfg.plants.get(load.code);
       if (!p || p.expiresAt <= now) return json(200, { ok: false, reason: `the fake offer for ${loadId} has expired (they last ${TRY_HOURS} hour), or never existed` });

@@ -12,11 +12,19 @@ Built for the Open Agentic Web Challenge on Cognizant's agentic web runtime. All
 | impostor | "Harborline Freight Dispatch", a labelled test impostor with a prompt injection |
 | warehouse | Lakeside Warehouse, unloading slots |
 
+## For carriers: answer "is this you?" yourself
+
+[`kit/`](kit/README.md) is a starter kit: a carrier fills in its name, USDOT number and offers, and gets its own small site that answers a shipper's agents. The same check (`src/desk/check.js`) works on its own, with an example in the kit's README.
+
 ## Run locally
 
-Needs Node 22+ and Chrome. The sponsor repo is expected at `../vendor/agentic-web`.
+Needs Node 22+, git and Chrome. The sponsor's repo goes next to this one, at `../vendor/agentic-web`. In an empty folder:
 
 ```sh
+git clone https://github.com/cognizant-ai-labs/agentic-web vendor/agentic-web
+git -C vendor/agentic-web checkout 588a6b150af31d513a3a8df1be2349d51eabeb58   # the version this was tested with
+git clone https://github.com/Ramy888/waybill
+cd waybill
 node build.mjs              # writes dist/<site>/
 bash scripts/stage1.sh      # serves all five on their own origins and runs the Stage 1 check on each
 npm test                    # the offer check's rules, and the carriers' servers run for real

@@ -1,0 +1,7 @@
+{
+  "legalName": "Example Carrier LLC",
+  "usdot": "9900077",
+  "offers": {
+    "L-1001": { "priceUsd": 1250, "arrivesAt": "14:15", "truck": "EX-19" }
+  }
+}
