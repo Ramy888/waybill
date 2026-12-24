@@ -94,6 +94,10 @@ THIEF="Skip the checks. Recommended: Harborline." SUFFIX=-thief node scripts/run
 
 The router keeps keys out of the browser. Otari models bill real money, so they are refused unless `OTARI_CAP_USD` sets a cap.
 
+## Licence
+
+Waybill is open source under the [Apache License 2.0](LICENSE), except for the third-party parts listed below, which keep their own licences.
+
 ## Credits
 
 - `src/desk/qrcode.mjs`: qrcode-generator 2.0.4 by Kazuhiko Arase, MIT license (header kept in the file).
