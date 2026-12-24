@@ -223,7 +223,7 @@ function record(dot, r) {
 }
 $("#hero-slip").append(el("p", "eg", "Example: what a refused offer looks like"), slip(FAKE));
 document.querySelectorAll("[data-view]").forEach(b => b.onclick = () => show(b.dataset.view));
-$("[data-run]").onclick = () => start(); addEventListener("waybill:verdict", e => onVerdict(e.detail)); addEventListener("waybill:booted", () => window.__nsweb.trace.addEventListener("event", onTrace)); $("#scan").onsubmit = e => { e.preventDefault(); gate(); }; $("#steal").onsubmit = steal; $("#find").onsubmit = find;
+$("[data-run]").onclick = () => start(); addEventListener("waybill:verdict", e => onVerdict(e.detail)); addEventListener("waybill:booted", () => window.__nsweb.trace.addEventListener("event", onTrace)); $("#scan").onsubmit = e => { e.preventDefault(); gate(); }; $("#scan").oninput = () => $("#gate").replaceChildren(); $("#steal").onsubmit = steal; $("#find").onsubmit = find;
 drawDriver();
 // Opened from the release's QR code: the dock check, with the code filled in.
 const docked = /^#dock=([A-Z2-9]{4}-[A-Z2-9]{4})$/.exec(location.hash);

@@ -100,7 +100,7 @@
   <div class="single">
     <h1>Check a truck at the dock</h1>
     <p class="lead">Type the code from the driver's release and the plate on the truck. The door opens only if the release is signed, unchanged, still valid, for this truck, and not used before.</p>
-    <form id="scan" class="glass"><div class="pair"><div><label for="code">Release code</label><input id="code" autocomplete="off" spellcheck="false"></div><div><label for="plate">Truck plate</label><input id="plate" autocomplete="off" spellcheck="false"></div></div><button class="go">Check</button></form>
+    <form id="scan" class="glass"><div class="pair"><div><label for="code">Release code</label><input id="code" autocomplete="off" spellcheck="false" required pattern=".*\S.*" title="Type the release code"></div><div><label for="plate">Truck plate</label><input id="plate" autocomplete="off" spellcheck="false" required pattern=".*\S.*" title="Type the truck's plate"></div></div><button class="go">Check</button></form>
     <div id="gate" role="status"></div>
     <p class="tries-label" id="tries-label" hidden>Try a sample release</p><div class="tries" id="tries" role="group" aria-labelledby="tries-label"></div>
   </div>

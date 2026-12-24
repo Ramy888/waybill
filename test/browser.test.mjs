@@ -188,6 +188,11 @@ test("the release's QR link opens the dock check with the code filled in, and th
     await run.open(SITES.desk.origin + "/#dock=ABCD-2345");
     const v = JSON.parse(await wait(run, until(`!document.querySelector('[data-panel="guard"]').hidden`, `JSON.stringify({ code: document.querySelector("#code").value, plate: document.querySelector("#plate").value })`)));
     assert.deepEqual(v, { code: "ABCD-2345", plate: "" });
+    // A blank box is a missing answer, not a refused truck: no verdict, and an old verdict goes as soon as the guard types.
+    const press = (code, plate) => run.evaluate(`document.querySelector("#code").value = ${JSON.stringify(code)}; document.querySelector("#plate").value = ${JSON.stringify(plate)}; document.querySelector("#scan .go").click(); 1`);
+    for (const [code, plate] of [["", ""], ["ABCD-2345", ""], ["", "PF-212"], ["  ", "  "]]) { await press(code, plate); await CdpClient.sleep(400); assert.equal(await run.evaluate(`document.querySelector("#gate").innerText`), "", `verdict for "${code}" and "${plate}"`); }
+    await press("ABCD-2345", "PF-212"); assert.match(await wait(run, until(`document.querySelector("#gate h2")`, `document.querySelector("#gate").innerText`)), /Stop[\s\S]*never issued/);
+    await run.evaluate(`document.querySelector("#plate").focus(); document.execCommand("insertText", false, "X"); 1`); assert.equal(await run.evaluate(`document.querySelector("#gate").innerText`), "");
   });
 });
 
