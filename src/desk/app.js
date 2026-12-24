@@ -68,7 +68,7 @@ function onVerdict({ loadId, rows }) {
     if (!slot.ok) { log("Clerk", `No slot booked: ${slot.reason}`, true); approve.disabled = false; approve.textContent = "Approve and sign release"; return; }
     log("Warehouse", `Moved L-4471 to the ${slot.at} slot, confirmed in Lakeside Warehouse's own window`);
     approve.textContent = `Asking ${good.home} again…`;
-    let r; try { r = await (await fetch("api/release", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ loadId: "L-4471", dot: good.dot, bookingId: slot.bookingId, desk: deskId }) })).json(); } catch { r = { released: false, reasons: ["the desk's server did not answer"] }; }
+    let r; try { r = await (await fetch("api/release", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ loadId: "L-4471", dot: good.dot, priceUsd: good.price, arrivesAt: good.eta, bookingId: slot.bookingId, desk: deskId }) })).json(); } catch { r = { released: false, reasons: ["the desk's server did not answer"] }; }
     if (!r.released) { log("Clerk", `Did not sign: ${(r.reasons || ["unknown"]).join("; ")}`, true); c.replaceChildren(el("h3", "", "Not signed"), el("p", "", cap((r.reasons || []).join("; ")))); return; }
     release = r; log("Clerk", `Asked ${good.home} again, then signed release ${r.code} for truck ${r.claims.truck}`);
     c.replaceChildren(el("h3", "", "Release signed"), button("solid", "See it as the driver", () => show("driver"))); drawDriver();

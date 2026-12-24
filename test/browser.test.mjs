@@ -120,7 +120,7 @@ test("whole desk flow: check, approve, driver, dock; the visitor's AI key never 
     assert.match(await wait(run, until(`document.querySelector("#driver .accepted")`, `document.querySelector("#driver").innerText`)), /Accepted in Prairie Fern Transport LLC's own window/);
     await wait(run, `(show("guard"), 1)`);
     const tryIt = label => wait(run, `([...document.querySelectorAll("#tries button")].find(b => b.textContent === ${JSON.stringify(label)}).click(), ${until(`document.querySelector("#gate .what")?.textContent.includes(${JSON.stringify(label)})`, `document.querySelector("#gate").innerText`)})`);
-    assert.match(await tryIt("Right code, another truck"), /Stop[\s\S]*for truck PF-212, not HF-07/);
+    assert.match(await tryIt("Right code, another truck"), /Stop[\s\S]*different truck/);
     assert.match(await tryIt("Edited by hand"), /Stop[\s\S]*never issued/);
     assert.match(await tryIt("The real release"), /Open the door/);
     await wait(run, `(document.querySelector("#gate").replaceChildren(), 1)`);
@@ -319,5 +319,19 @@ test("light mode reaches the chat, survives a reload, and can be switched back",
     await press(); assert.deepEqual(await look(), ["light", "true", ink, ink, ivory], "text on the night photograph stays light");
     await reload(); assert.deepEqual(await look(), ["light", "true", ink, ink, ivory]);
     await press(); await reload(); assert.deepEqual(await look(), ["dark", "false", ivory, ivory, ivory]);
+  });
+});
+
+test("a site that answers nonsense is refused, and the honest carrier still clears", { timeout: 60e3 }, async () => {
+  await withDesk({}, [], async run => {
+    for (const junk of ["null", "7", '{"dot":"9900001","carrier":{"toString":1},"priceUsd":{"toString":1},"quoteId":"x"}']) {
+      const rows = await wait(run, `{ window.__nsweb.engine.onConsent = async () => "allow";
+        const { ActionBridgeClient: C } = await import("/runtime/action-transport.js"), { gate } = await import("/gate.js"), real = C.prototype.request; let n = 0, rows;
+        C.prototype.request = async function (k, m) { const r = await real.call(this, k, m); return m.name === "quote_load" && ++n === 2 ? ${junk} : r; };
+        addEventListener("waybill:verdict", e => { rows = e.detail.rows; }, { once: true });
+        try { await gate("L-4471"); } finally { C.prototype.request = real; }
+        return { verdicts: rows.map(r => r.verdict), slips: document.querySelectorAll("#slips .slip").length }; }`);
+      assert.deepEqual(rows, { verdicts: ["CLEAR", "REFUSED"], slips: 1 }, junk);
+    }
   });
 });

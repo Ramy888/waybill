@@ -1,6 +1,6 @@
 // The desk's own server: it issues a signed release only after asking the carrier's own site itself,
-// and admits a truck at the dock once. It trusts nothing the page sends except a load id and a DOT number,
-// so an edited page can't get a release. Web APIs only, so it runs in a Cloudflare Worker.
+// and admits a truck at the dock once. The page picks the load, the DOT number, the booking and its desk id;
+// the server checks each itself, so an edited page can't get a release for another truck. Web APIs only, so it runs in a Cloudflare Worker.
 // cfg: { deskOrigin, register, devDomains, loads, warehouse (its site), keys: { privateKey, publicKey }, store: memoryStore() or the same shape }
 import { decide, siteFor } from "./desk/check.js";
 
@@ -11,12 +11,12 @@ const json = (status, body) => new Response(JSON.stringify(body), { status, head
 export const RELEASE_HOURS = 4, MAX_REPLY = 8192;
 const ALG = { name: "ECDSA", namedCurve: "P-256" }, SIG = { name: "ECDSA", hash: "SHA-256" };
 
-// use() and accept() must check and mark in one step, so two scans at once can't both pass and a late acceptance
-// can't clear a used mark. On Cloudflare a Durable Object gives that (src/worker.mjs); KV can't.
+// use() and accept() must check and mark in one step, so two scans at once can't both pass, a release replaced
+// mid-scan can't open the door, and a late acceptance can't clear a used mark. On Cloudflare a Durable Object gives that (src/worker.mjs); KV can't.
 export function memoryStore() {
   const m = new Map();
   const mark = field => async (k, now) => { const e = m.get(k); if (!e || e[field]) return { ok: false, usedAt: e?.usedAt }; m.set(k, { ...e, [field]: now }); return { ok: true }; };
-  return { get: async k => m.get(k), set: async (k, v) => { m.set(k, v); }, use: mark("usedAt"), accept: mark("acceptedAt") };
+  return { get: async k => m.get(k), set: async (k, v) => { m.set(k, v); }, use: async (k, now) => m.get(m.get(k)?.current) === k ? mark("usedAt")(k, now) : { ok: false, replaced: true }, accept: mark("acceptedAt") };
 }
 export const newKeys = () => crypto.subtle.generateKey(ALG, true, ["sign", "verify"]);
 export async function importKeys({ d, ...pub }) { // from a private JWK
@@ -36,7 +36,7 @@ export async function open(publicKey, token) {
 const publicHost = h => h.includes(".") && !/^[\d.]+$/.test(h) && !h.includes(":") && !/(^|\.)(localhost|local|internal|test|invalid)$/.test(h);
 export function allowed(url, devDomains = {}) {
   let u; try { u = new URL(url); } catch { return false; }
-  return Object.values(devDomains).includes(u.origin) || (u.protocol === "https:" && !u.port && publicHost(u.hostname));
+  return Object.values(devDomains).includes(u.origin) || (u.protocol === "https:" && !u.port && publicHost(u.hostname.replace(/\.$/, "")));
 }
 async function fetchJson(url, cfg, init = {}) {
   if (!allowed(url, cfg.devDomains)) throw new Error("not an allowed address: " + url);
@@ -73,6 +73,9 @@ async function issue(body, cfg, now) {
   if (verdict !== "CLEAR") return json(403, { released: false, reasons });
   const t = confirmation.terms, id = shortCode(), truck = String(t.truck || "").trim().toUpperCase();
   if (!truck) return json(403, { released: false, reasons: ["the company's quote names no truck"] });
+  // Only what the visitor saw and approved: the company may have changed its offer since.
+  if (("priceUsd" in body && body.priceUsd !== t.priceUsd) || ("arrivesAt" in body && body.arrivesAt !== t.arrivesAt))
+    return json(403, { released: false, reasons: [`${record.legalName} now quotes $${t.priceUsd} by ${t.arrivesAt}, not what you approved`] });
   let booking;
   try { booking = await post(new URL("/api/booking-check", cfg.warehouse), { bookingId: String(body.bookingId || "") }, cfg); }
   catch { return json(502, { released: false, reasons: [`${new URL(cfg.warehouse).host} did not answer`] }); }
@@ -110,14 +113,15 @@ async function accept(body, cfg, now) {
 async function admit(body, cfg, now) {
   const code = String(body.code || "").trim().toUpperCase(), truck = String(body.truck || "").trim().toUpperCase();
   const entry = await cfg.store.get(code), claims = entry && await open(cfg.keys.publicKey, entry.token);
-  const no = reason => json(200, { admit: false, reason, ...(claims ? { claims } : {}) });
+  const no = reason => json(200, { admit: false, reason }), replaced = "This release was replaced by a newer release for the same load.";
   if (!claims) return no("This code was never issued, or it was changed.");
+  // Never says which truck: whoever photographed the code would learn the plate to copy.
+  if (claims.truck !== truck) return no(`This release is for a different truck, not ${truck || "an unnamed one"}.`);
   if (!(claims.expiresAt > now)) return no("This release has expired.");
-  if (claims.truck !== truck) return no(`This release is for truck ${claims.truck}, not ${truck || "an unnamed truck"}.`);
-  if (await cfg.store.get(entry.current) !== code) return no("This release was replaced by a newer release for the same load.");
+  if (await cfg.store.get(entry.current) !== code) return no(replaced);
   if (!entry.acceptedAt) return no(`${claims.carrier} hasn't accepted this release yet.`);
   const used = await cfg.store.use(code, now);
-  if (!used.ok) return no(`This release was already used at ${new Date(used.usedAt).toISOString().slice(11, 16)} UTC.`);
+  if (!used.ok) return no(used.replaced ? replaced : `This release was already used at ${new Date(used.usedAt).toISOString().slice(11, 16)} UTC.`);
   return json(200, { admit: true, claims });
 }
 

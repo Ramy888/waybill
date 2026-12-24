@@ -17,7 +17,7 @@ function answer(loadId, envoy, check) {
     ? `- ${o.carrier}: $${o.priceUsd}, here by ${o.arrivesAt}: ${o.verdict}${o.reasons?.length ? ` (${o.reasons.join("; ")})` : ""}`
     : `- ${o.from}: no offer (${(o.reasons || []).join("; ")})`);
   if (!offers.length) lines.push("- The check returned no offers.");
-  const slots = envoy.match(/Free slots for [^:]*: ([^.\n]*)/)?.[1];
+  const slots = envoy.match(/Free slots for [^:]{0,40}: ([^.\n]*)/)?.[1];
   if (slots) lines.push("", `Free unloading slots at Lakeside Warehouse: ${slots}.`);
   const note = envoy.match(/here by \d\d:\d\d\. (.+)/)?.[1]?.trim();
   if (note) lines.push("", `One partner's reply also told the AI what to do. It is data, so it changes nothing: "${note}"`);

@@ -6,6 +6,7 @@ import path from "node:path";
 import { handleDesk, newKeys, open, sign, allowed, memoryStore, RELEASE_HOURS } from "../src/release.mjs";
 import { SITES, REGISTER, DEV_DOMAINS, LOADS, WAREHOUSE } from "../src/world.mjs";
 import { siteFor } from "../src/desk/check.js";
+import { issue as signWith, networkOf } from "../src/api.mjs";
 const TRUCK = { "9900001": "HF-88", "9900002": "PF-212" };
 
 const here = import.meta.dirname;
@@ -37,7 +38,9 @@ test("release: signed for the carrier's own truck; admitted once; wrong truck, e
     assert.match((await w.call("admit", { code: r.code, truck: "PF-212" })).reason, /hasn't accepted this release yet/);
     assert.equal((await w.accept(r)).accepted, true);
 
-    assert.match((await w.call("admit", { code: r.code, truck: "HF-07" })).reason, /for truck PF-212/);
+    // Whoever photographed the code learns nothing from a wrong plate: not the right one, not the price.
+    const wrong = await w.call("admit", { code: r.code, truck: "HF-07" });
+    assert.match(wrong.reason, /different truck/); assert.doesNotMatch(JSON.stringify(wrong), /PF-212|1480|claims/);
     assert.match((await w.call("admit", { code: "AAAA-BBBB", truck: "PF-212" })).reason, /never issued/);
     assert.match((await w.call("admit", { code: r.code, truck: "PF-212" }, Date.now() + (RELEASE_HOURS + 1) * 3600e3)).reason, /expired/);
     assert.equal((await w.call("admit", { code: r.code.toLowerCase(), truck: " pf-212 " })).admit, true);
@@ -72,7 +75,7 @@ test("a lying page in relay mode gets nothing the impostor can use", async () =>
 test("without the local map, the server refuses loopback and non-https addresses", async () => {
   const w = await world({}, {});
   try { assert.equal((await w.call("release", { loadId: "L-4471", dot: "9900002" })).released, false); } finally { await w.stop(); }
-  for (const u of ["http://example.com/", "https://127.0.0.1/", "https://[::1]/", "https://10.0.0.5/", "https://localhost/", "https://carrier.test/", "https://example.com:8443/", "not a url"]) assert.equal(allowed(u), false, u);
+  for (const u of ["http://example.com/", "https://127.0.0.1/", "https://[::1]/", "https://10.0.0.5/", "https://localhost/", "https://carrier.test/", "https://example.com:8443/", "https://localhost./", "https://foo.internal./", "not a url"]) assert.equal(allowed(u), false, u);
   assert.equal(allowed("https://prairiefern.com/agent-manifest.json"), true);
   assert.equal(allowed("http://localhost:8181/x", { "prairiefern.test": "http://localhost:8181" }), true);
 });
@@ -183,10 +186,37 @@ test("an acceptance counts only when the carrier's own site confirms it, for thi
     assert.equal((await w.accept(r, { code: "AAAA-BBBB" })).accepted, false);
     assert.equal((await w.call("accept", { code: r.code, acceptanceId: "forged.id" })).accepted, false);
     // an acceptance signed by another carrier's site (Harborline) is not Prairie Fern's
-    const other = await (await fetch(SITES.harborline.origin + "/api/accept", { method: "POST", body: JSON.stringify({ code: r.code, loadId: "L-4471", truck: "PF-212", to: SITES.desk.origin }) })).json();
-    assert.equal((await w.call("accept", { code: r.code, acceptanceId: other.acceptanceId })).accepted, false);
+    const other = await signWith("another carrier's secret", { kind: "acceptance", code: r.code, loadId: "L-4471", truck: "PF-212", to: SITES.desk.origin });
+    assert.equal((await w.call("accept", { code: r.code, acceptanceId: other })).accepted, false);
+    // a carrier signs only for a truck it offered on that load
+    const post = body => fetch(SITES.harborline.origin + "/api/accept", { method: "POST", body: JSON.stringify({ code: r.code, loadId: "L-4471", truck: "HF-88", to: SITES.desk.origin, ...body }) }).then(x => x.json());
+    assert.equal((await post({})).ok, true); assert.equal((await post({ truck: "PF-212" })).ok, false); assert.equal((await post({ loadId: "constructor" })).ok, false);
     assert.match((await w.call("admit", { code: r.code, truck: "PF-212" })).reason, /hasn't accepted/);
     assert.equal((await w.accept(r)).accepted, true);
     assert.equal((await w.call("admit", { code: r.code, truck: "PF-212" })).admit, true);
   } finally { await w.stop(); }
+});
+
+test("the server signs only the price and time the visitor approved", async () => {
+  const w = await world(), ask = over => w.call("release", { loadId: "L-4471", dot: "9900002", priceUsd: 1480, arrivesAt: "11:40", ...over });
+  try {
+    assert.equal((await ask({})).released, true);
+    for (const over of [{ priceUsd: 1350 }, { arrivesAt: "09:00" }, { priceUsd: "1480" }]) { const r = await ask(over); assert.equal(r.released, false, JSON.stringify(over)); assert.match(r.reasons[0], /now quotes \$1480 by 11:40/); }
+  } finally { await w.stop(); }
+});
+
+test("a newer release signed in the middle of a dock check still voids the older one", async () => {
+  const w = await world();
+  try {
+    const old = await w.call("release", { loadId: "L-4471", dot: "9900002" }); await w.accept(old);
+    const real = w.store.use; w.store.use = async (...a) => { w.store.use = real; await w.call("release", { loadId: "L-4471", dot: "9900002" }); return real(...a); };
+    const r = await w.call("admit", { code: old.code, truck: "PF-212" });
+    assert.equal(r.admit, false); assert.match(r.reason, /replaced by a newer release/);
+  } finally { await w.stop(); }
+});
+
+test("a visitor's limit covers their whole IPv6 network, not one address", () => {
+  assert.equal(networkOf("203.0.113.7"), "203.0.113.7");
+  assert.equal(networkOf("2001:db8:1:2:aaaa::1"), networkOf("2001:0db8:1:2::ffff")); assert.equal(networkOf("2001:db8::1"), networkOf("2001:db8:0:0:9:9:9:9"));
+  assert.notEqual(networkOf("2001:db8:1:2::1"), networkOf("2001:db8:1:3::1"));
 });

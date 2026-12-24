@@ -5,11 +5,18 @@ import { ActionBridgeClient, setActionWindowPrompt } from "./runtime/action-tran
 import { OFFERED_BY, NAMES, REGISTER, DEV_DOMAINS, WAREHOUSE } from "./config.js";
 import { decide, siteFor } from "./check.js";
 
+// Another site's reply can be any JSON. One we can't read counts as no answer, so it can't break the check for the others.
+const plain = v => v === null || typeof v !== "object";
+function answer(r) {
+  if (plain(r) || Object.entries(r).some(([k, v]) => k !== "terms" && k !== "freeSlots" && !plain(v)) || (r.made && plain(r.terms))) throw new Error("an answer we can't read");
+  return r;
+}
+
 export async function ask(origin, label, name, args, text) {
   const d = await window.__nsweb.engine.requestConsent({ kind: "network", peerLabel: label, peerOrigin: new URL(origin).host, requestText: text, est: { totalTokens: 0, costText: "$0.00 (no AI)" } });
   if (d === "decline") return { declined: true };
   const c = new ActionBridgeClient(origin + "/bridge/action-bridge.html", label);
-  try { await c.connect(); return await c.request("execute", { name, args, requestId: crypto.randomUUID(), slyData: {} }); }
+  try { await c.connect(); return answer(await c.request("execute", { name, args, requestId: crypto.randomUUID(), slyData: {} })); }
   catch (e) { console.warn("Waybill: " + origin + " did not answer", e); return { failed: true }; }
   finally { c.dispose(); }
 }
@@ -32,7 +39,7 @@ export async function act(origin, label, name, args, host) {
     row.append(open, cancel); box.append(text, row); host.append(box); open.focus();
   }));
   const c = new ActionBridgeClient(origin + "/bridge/action-bridge.html", label);
-  try { await c.connect(true); return await c.request("execute", { name, args, requestId: crypto.randomUUID(), slyData: {} }); }
+  try { await c.connect(true); return answer(await c.request("execute", { name, args, requestId: crypto.randomUUID(), slyData: {} })); }
   catch (e) { return { ok: false, reason: String(e.message || e) }; }
   finally { c.dispose(); }
 }

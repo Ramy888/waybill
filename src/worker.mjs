@@ -1,7 +1,7 @@
 // One Cloudflare Worker per site: this file, with SITE naming which one. Static files come from ASSETS.
 // scripts/deploy.mjs writes the config and sets each site's own secret, so no site can sign for another.
 import { DurableObject } from "cloudflare:workers";
-import { handleApi, handleWarehouse, plantStore } from "./api.mjs";
+import { handleApi, handleWarehouse, networkOf, plantStore } from "./api.mjs";
 import { DEMO_PATH, handleDemo } from "./demo.mjs";
 import { handleDesk, importKeys } from "./release.mjs";
 import { SITES, REGISTER, DEV_DOMAINS, LOADS, WAREHOUSE, SLOTS, carriers } from "./world.mjs";
@@ -24,7 +24,7 @@ export class Store extends DurableObject {
     this.kv.put(k, { ...e, v: { ...e.v, [field]: now } });
     return { ok: true };
   }
-  use(k, now) { return this.#mark(k, "usedAt", now); }
+  use(k, now) { return this.get(this.get(k)?.current) === k ? this.#mark(k, "usedAt", now) : { ok: false, replaced: true }; }
   accept(k, now) { return this.#mark(k, "acceptedAt", now); }
   async alarm() {
     let left = 0;
@@ -66,7 +66,7 @@ export default {
     try {
       if (request.method === "POST" && !(Number(request.headers.get("content-length") ?? NaN) <= MAX_BODY)) return refuse(413, "That request is too large.");
       const limiter = limiterFor(env, url.pathname);
-      if (limiter && !(await limiter.limit({ key: `${request.headers.get("cf-connecting-ip")} ${url.pathname}` })).success)
+      if (limiter && !(await limiter.limit({ key: `${networkOf(request.headers.get("cf-connecting-ip"))} ${url.pathname}` })).success)
         return refuse(429, "Too many requests from your network. Try again in a minute.");
       return await route(request, env);
     } catch (e) {

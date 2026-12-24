@@ -11,6 +11,13 @@ const b64u = bytes => btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").r
 const unb64u = s => Uint8Array.from(atob(s.replaceAll("-", "+").replaceAll("_", "/")), c => c.charCodeAt(0));
 const json = (status, body, headers = {}) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...headers } });
 export const QUOTE_MINUTES = 30;
+// Who a per-visitor limit counts: an IPv4 address, or an IPv6 address's /64, since one home or phone holds a whole /64.
+export function networkOf(ip) {
+  if (!ip?.includes(":")) return ip;
+  const [left, right] = ip.split("::").map(x => x ? x.split(":") : []);
+  const all = right ? [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill("0"), ...right] : left;
+  return all.slice(0, 4).map(x => parseInt(x, 16).toString(16)).join(":");
+}
 
 const key = (secret, use) => crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, [use]);
 async function mac(secret, text) { return b64u(new Uint8Array(await crypto.subtle.sign("HMAC", await key(secret, "sign"), enc.encode(text)))); }
@@ -96,6 +103,9 @@ export async function handleApi(request, cfg, now = Date.now()) {
   if (pathname === "/api/accept") { // the carrier's window posts this after its driver confirms
     const t = { kind: "acceptance", code: String(body.code || "").slice(0, 12), loadId: String(body.loadId || "").slice(0, 20), truck: String(body.truck || "").trim().toUpperCase().slice(0, 12), to: String(body.to || ""), at: now };
     if (!t.code || !t.loadId || !t.truck) return json(400, { ok: false, reason: "Missing release details." });
+    // shortcut: anyone holding the code can post this, since the demo has no sign-in; a real carrier would sign its driver in first.
+    const offer = Object.hasOwn(cfg.offers ?? {}, t.loadId) && cfg.offers[t.loadId];
+    if (!offer || offer.truck !== t.truck) return json(403, { ok: false, reason: "That isn't our truck for this load." });
     return json(200, { ok: true, acceptanceId: await issue(cfg.secret, t) });
   }
   if (pathname === "/api/acceptance-check") {

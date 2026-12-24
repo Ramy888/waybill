@@ -28,3 +28,8 @@ test("the demo endpoint: models, streamed answers, bad input", async () => {
   assert.equal((await handleDemo(new Request(at("/chat/completions"), { method: "POST", body: "{" }))).status, 400);
   assert.equal((await handleDemo(new Request(at("/other"), { method: "POST", body: "{}" }))).status, 404);
 });
+
+test("a long reply can't tie up the demo", () => {
+  const t = performance.now(); final([], "Free slots for ".repeat(20000)); assert.ok(performance.now() - t < 500, "took " + Math.round(performance.now() - t) + " ms");
+  assert.match(final([], "Free slots for L-4471-K7Q2: 12:00, 14:30."), /Lakeside Warehouse: 12:00, 14:30\./);
+});

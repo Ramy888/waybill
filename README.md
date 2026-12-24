@@ -44,9 +44,9 @@ This lookup is separate from the offer check and the release, which use only the
 
 ## Release and dock
 
-"Approve and sign" first reads the warehouse's free slots and moves the unloading slot in the warehouse's own window, using the sponsor runtime's partner windows: a write runs only in a top-level window on the partner's site that the visitor opened and confirmed. The warehouse signs a booking id. Then the page asks the desk's own server (`src/release.mjs`) for a release. The server takes only a load id and a DOT number from the page: it asks the carrier's own site for the quote itself, confirms it, runs the same check, and only then signs (ECDSA P-256). The truck comes from the carrier's signed quote, not from the page, so an edited page can't get a release for another truck. The server confirms the booking with the warehouse itself and puts the slot in the release. The driver accepts the load in the carrier's own window; the desk counts that only when the carrier's site confirms its signed acceptance. The driver gets a short code; at the dock the server checks the signature, the expiry, the truck plate, and that the code wasn't used before.
+"Approve and sign" first reads the warehouse's free slots and moves the unloading slot in the warehouse's own window, using the sponsor runtime's partner windows: from another site's page, a write runs only in a top-level window on the partner's site that the visitor opened and confirmed. The warehouse signs a booking id. Then the page asks the desk's own server (`src/release.mjs`) for a release. The page sends the load id, the DOT number, the price and time the visitor approved, the booking id and its desk id, and the server checks them itself: it asks the carrier's own site for the quote itself, confirms it, runs the same check, refuses if the price or time is no longer what the visitor approved, and only then signs (ECDSA P-256). The truck comes from the carrier's signed quote, not from the page, so an edited page can't get a release for another truck. The server confirms the booking with the warehouse itself and puts the slot in the release. The driver accepts the load in the carrier's own window; the desk counts that only when the carrier's site confirms its signed acceptance. The driver gets a short code; at the dock the server checks the signature, the expiry, the truck plate, and that the code wasn't used before.
 
-The server only fetches https addresses on public host names, with no redirects, a 3 s timeout and an 8 KB cap. Locally, `.test` domains map to this computer's ports (`DEV_DOMAINS` in `src/world.mjs`).
+The server only fetches https addresses on public host names, with no redirects and a 3 s timeout, and ignores any reply over 8 KB. Locally, `.test` domains map to this computer's ports (`DEV_DOMAINS` in `src/world.mjs`).
 
 Security notes:
 - A thief who relays a genuine quote and then edits the page can at most get a release for the real company's own truck. It doesn't open the door for theirs.
@@ -54,7 +54,9 @@ Security notes:
 - The dock code is checked by the desk's server, which holds the signed release behind it. A newer release for a load voids the older ones, and a code opens the door once, even when scanned twice at the same moment.
 - The server signs only for the sample loads, and only when the DOT number in the register is the one the carrier's own quote states and the quote names a truck.
 - Locally, releases live in memory. Deployed, they live in a Durable Object, which checks and marks a code in one step.
-- There is no sign-in: each visitor plays their own desk, named by a random id in their browser, so one visitor's release doesn't void another's. A real desk would take that id from its sign-in.
+- The partners' demo servers have no sign-in either. The windows stop other sites' pages, not a script: anyone can post a booking to the warehouse, and anyone holding a dock code can post the driver's acceptance to the carrier. Neither can name a truck the carrier didn't offer. A real carrier would sign its driver in first.
+- A dock check that fails never says which truck the code is for, so a photographed code doesn't reveal the plate.
+- There is no sign-in on the desk: each visitor plays their own desk, named by a random id in their browser, so one visitor's release doesn't void another's. A real desk would take that id from its sign-in.
 
 The release shows a QR code that opens the dock check with the code filled in; the code travels after the `#`, which browsers never send to a server.
 
