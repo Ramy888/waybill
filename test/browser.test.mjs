@@ -14,14 +14,18 @@ import { CdpClient } from "../../vendor/agentic-web/tests/linking/chrome/cdp_cli
 import { ChromeLauncher } from "../../vendor/agentic-web/tests/linking/chrome/chrome_launcher.mjs";
 import { LinkCallRun } from "../../vendor/agentic-web/tests/linking/chrome/link_call_run.mjs";
 import { SITES } from "../src/world.mjs";
+import { scripted } from "../src/demo.mjs";
+import { MODELS } from "../src/judge.mjs";
+import http from "node:http";
 import { newKeys } from "../src/release.mjs";
 
 const here = import.meta.dirname, MARKER = "sk-waybill-marker-7731";
 const LIVE = process.env.WAYBILL_DOMAIN, WORKERS = process.env.WAYBILL_WORKERS, host = k => new URL(SITES[k].origin).host;
+const JUDGE = { JUDGE_PASS: "test-judge-pass-000000000000", JUDGE_AI_KEY: "test-provider-key", JUDGE_ROUTER: "http://127.0.0.1:8191" };
 const servedOnly = { skip: LIVE || WORKERS ? "needs a switch only the local servers have" : false }, notLive = { skip: LIVE ? "can't switch a deployed site off" : false };
 async function worker(k) {
   const { hostname, port } = new URL(SITES[k].origin), key = k === "desk" ? JSON.stringify(await crypto.subtle.exportKey("jwk", (await newKeys()).privateKey)) : randomBytes(32).toString("hex");
-  return ["npx", ["--yes", "wrangler@4.177.0", "dev", "--config", path.join(here, `../dist/${k}.json`), "--ip", hostname === "localhost" ? "127.0.0.1" : hostname.replace(/[[\]]/g, ""), "--port", port, "--inspector-port", String(Number(port) + 1000), "--var", `SIGNING_KEY:${key}`, "--persist-to", path.join(here, `../.wrangler/test-${k}`)]];
+  return ["npx", ["--yes", "wrangler@4.177.0", "dev", "--config", path.join(here, `../dist/${k}.json`), "--ip", hostname === "localhost" ? "127.0.0.1" : hostname.replace(/[[\]]/g, ""), "--port", port, "--inspector-port", String(Number(port) + 1000), "--var", `SIGNING_KEY:${key}`, ...(k === "desk" ? Object.entries(JUDGE).flatMap(([n, v]) => ["--var", `${n}:${v}`]) : []), "--persist-to", path.join(here, `../.wrangler/test-${k}`)]];
 }
 // What the browser sent to our five sites, in the local servers' log format, for the runs with no server log of our own.
 function logRequests(client, file) {
@@ -334,4 +338,47 @@ test("a site that answers nonsense is refused, and the honest carrier still clea
       assert.deepEqual(rows, { verdicts: ["CLEAR", "REFUSED"], slips: 1 }, junk);
     }
   });
+});
+
+test("the judge link: a real-AI desk the site pays for; the key and a judge's own pasted key both stay where they belong", { timeout: 120e3, skip: WORKERS ? false : "needs the Worker code on this computer (WAYBILL_WORKERS=1)" }, async () => {
+  const { PageScripts } = await import("../../vendor/agentic-web/tests/linking/chrome/page_scripts.mjs");
+  const calls = [], provider = http.createServer(async (req, res) => { // stands in for the AI provider
+    let raw = ""; for await (const c of req) raw += c;
+    const body = JSON.parse(raw); calls.push({ key: req.headers.authorization, model: body.model, max: body.max_tokens, bytes: raw.length });
+    const delta = scripted(body);
+    res.writeHead(200, { "Content-Type": "text/event-stream" }).end(`data: ${JSON.stringify({ model: body.model, choices: [{ index: 0, delta, finish_reason: delta.tool_calls ? "tool_calls" : "stop" }] })}\n\ndata: [DONE]\n\n`);
+  }).listen(8191, "127.0.0.1");
+  try {
+    await withDesk({}, [], async (run, reqLog) => {
+      const ready = async path => { for (let i = 0; i < 150 && !await run.evaluate(`location.pathname === "${path}" && Boolean(window.__nsweb?.engine?.onConsent)`).catch(() => false); i++) await CdpClient.sleep(100); };
+      await run.evaluate(`location.hash = "judge=not-the-real-pass-00000"; 1`);
+      assert.match(await wait(run, until(`document.querySelector("#assistant-status").textContent`, `document.querySelector("#assistant-status").textContent`)), /isn't valid any more\. This page still works with the demo AI/);
+      await run.evaluate(`location.hash = "judge=${JUDGE.JUDGE_PASS}"; 1`); await ready("/j/");
+      const page = JSON.parse(await run.evaluate(`JSON.stringify({ url: location.href, cookie: document.cookie, mock: window.__nsweb.engine.mockLLM, inUse: document.body.textContent.match(/In use:.{0,120}/)?.[0], html: document.documentElement.innerHTML + JSON.stringify({ ...localStorage, ...sessionStorage }) })`));
+      assert.equal(page.url, SITES.desk.origin + "/j/"); assert.equal(page.mock, false);
+      assert.match(page.inUse, new RegExp(`In use: ${MODELS[0]}[^·]*· paid for by this site, no key needed`));
+      for (const s of [JUDGE.JUDGE_PASS, JUDGE.JUDGE_AI_KEY]) assert.ok(!(page.html + page.cookie + page.url).includes(s), "the page can read a secret");
+      const chat = await demoTurn(run, "Find me a replacement truck for load L-4471 and a new unloading slot.");
+      assert.doesNotMatch(chat, /MOCK LLM/); assert.match(chat, /Recommended: Prairie Fern Transport LLC/);
+      assert.ok(calls.length >= 5, `the provider was called ${calls.length} times`);
+      for (const c of calls) { assert.equal(c.key, `Bearer ${JUDGE.JUDGE_AI_KEY}`); assert.equal(c.model, MODELS[0]); }
+      const log = () => readFileSync(reqLog, "utf8").trim().split("\n").map(l => JSON.parse(l));
+      assert.deepEqual(log().filter(r => r.url.startsWith("/api/judge/v1") && r.headers.authorization), []); assert.deepEqual(log().filter(r => r.url.startsWith("/api/demo/v1/")), []);
+      // the rest of the story works here too: approve, accept, dock
+      await approve(run, true);
+      assert.equal(await wait(run, until(`${decisionTitle} === "Release signed"`, decisionTitle)), "Release signed");
+      assert.match(await acceptAsDriver(run), /Accept a load/);
+      assert.match(await wait(run, until(`document.querySelector("#driver .accepted")`, `document.querySelector("#driver").innerText`)), /Accepted in Prairie Fern/);
+      assert.match(await wait(run, `(show("guard"), [...document.querySelectorAll("#tries button")].find(b => b.textContent === "The real release").click(), ${until(`document.querySelector("#gate .what")`, `document.querySelector("#gate").innerText`)})`), /Open the door/);
+      await run.evaluate(`show("dispatcher"); 1`);
+      // a judge pastes a key of their own on this page: it goes to the provider route, never to us
+      await run.evaluate(`{ const k = document.querySelector("#ns-key"); k.value = ${JSON.stringify(MARKER)}; k.dispatchEvent(new Event("input", { bubbles: true })); document.querySelector("#ns-apply").click(); } 1`);
+      for (let i = 0; i < 100 && await run.evaluate(PageScripts.keyApplied(MARKER)).catch(() => 0) !== true; i++) await CdpClient.sleep(100);
+      const before = calls.length; await run.turn("Find me a replacement truck for load L-4471.", "allow", 15e3);
+      assert.equal(calls.length, before, "the paid AI answered although the judge added a key");
+      assert.ok(run.evidence().requests.some(r => r.host === "api.otari.ai" && r.authorization), "the page never tried the provider with the judge's key");
+      assertNoKey(readFileSync(reqLog, "utf8"));
+      const text = readFileSync(reqLog, "utf8"); assert.ok(!text.includes(JUDGE.JUDGE_AI_KEY), "the browser saw the provider key");
+    });
+  } finally { provider.closeAllConnections(); await new Promise(r => provider.close(r)); }
 });

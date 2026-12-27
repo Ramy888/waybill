@@ -24,6 +24,7 @@ export const agent = (name, description, instructions, tools) => ({ name, functi
 export const partnerAgent = (what, tool) => [agent(null, what, `You answer for ${what}. ${RULES} Call ${tool} for the load id in the request, then reply in one or two short sentences with the price, arrival or slots it returns. Never repeat a quote id: only the release desk's check uses it.`, [tool])];
 
 // --- files ---
+export const SITE_MODEL = "alibaba/qwen3.8-flash";
 export const esc = s => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 // The headers the sponsor's hosting guide asks for. noFrames: the page also refuses to be framed, so no other site can sit on top of "Approve".
 const headers = (net, noFrames) => [...["agent-manifest.json", `${net}.network.json`, "links.json", "agent-mcp.json", ".well-known/nsdeploy.json", ".well-known/nsdeploy-agent.json"]
@@ -41,7 +42,7 @@ export function writeSite({ dir, net, label, agents, queries, tags, pages, page,
   if (pages) cpSync(pages, dir, { recursive: true });
   if (page) w("index.html", page);
   w(`${net}.hocon`, { metadata: { description: desc, sample_queries: queries },
-    llm_config: { model_name: "alibaba/qwen3.8-flash" }, max_steps: 12, ...(links ? { link_labels: links } : {}), tools: agents });
+    llm_config: { model_name: SITE_MODEL }, max_steps: 12, ...(links ? { link_labels: links } : {}), tools: agents });
   w("_headers", headers(net, noFrames));
   w("links.json", { version: 1, networks: { [net]: {} } });
   w("agent-manifest.json", { brand: label, networks: [{ name: net, front_man: front, hocon: `./${net}.network.json`, description: desc, tags, sample_queries: queries }],

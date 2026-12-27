@@ -3,6 +3,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { handleApi, handleWarehouse, networkOf, plantStore } from "./api.mjs";
 import { DEMO_PATH, handleDemo } from "./demo.mjs";
+import { JUDGE_API, JUDGE_PAGE, countCall, countName, handleJudge, judgePage, say } from "./judge.mjs";
 import { handleDesk, importKeys } from "./release.mjs";
 import { SITES, REGISTER, DEV_DOMAINS, LOADS, WAREHOUSE, SLOTS, carriers } from "./world.mjs";
 import { siteFor } from "./desk/check.js";
@@ -31,6 +32,12 @@ export class Store extends DurableObject {
     for (const [k, e] of [...this.kv.list()]) if (e.until <= Date.now()) this.kv.delete(k); else left++;
     if (left) await this.ctx.storage.setAlarm(Date.now() + KEEP_MS);
   }
+  // The judge link's model calls: one step, so calls at the same moment can't slip past a limit. Kept in a store of its own, which never expires.
+  spend(now) {
+    const next = countCall(this.kv.get("spent"), now);
+    if (next) this.kv.put("spent", next);
+    return !!next;
+  }
   tryFor(code) { return this.kv.get("tries")?.v.get(code); }
   async addTry(p, now) {
     const m = this.kv.get("tries")?.v ?? new Map(), code = await plantStore({ m }).add(p, now);
@@ -42,6 +49,7 @@ export class Store extends DurableObject {
 async function route(request, env) {
   const site = env.SITE, store = env.STORE?.get(env.STORE.idFromName(site));
   if (!env.SIGNING_KEY) throw new Error("SIGNING_KEY is not set"); // never make one up: each instance would have its own
+  if (site === "desk" && new URL(request.url).pathname.startsWith(JUDGE_API + "/")) return handleJudge(request, env, env.STORE.get(env.STORE.idFromName(await countName(env))));
   if (site === "desk") return await handleDemo(request) ?? handleDesk(request, { deskOrigin: SITES.desk.origin, register: REGISTER, devDomains: DEV_DOMAINS,
     loads: LOADS, warehouse: siteFor(WAREHOUSE.email, DEV_DOMAINS), keys: await importKeys(JSON.parse(env.SIGNING_KEY)), store });
   if (site === "warehouse") return handleWarehouse(request, { secret: env.SIGNING_KEY, slots: SLOTS, loads: LOADS });
@@ -55,23 +63,25 @@ const refuse = (status, reason) => Response.json({ ok: false, released: false, a
 
 // Per visitor. The carriers' quote and confirm routes have no limit: they store nothing, and the desk's server calls them
 // for every visitor from one shared address, so a limit there would let one person lock everyone out.
-const limiterFor = (env, path) => path.startsWith(DEMO_PATH) ? env.DEMO_LIMIT
+const limiterFor = (env, path) => path.startsWith(DEMO_PATH) ? env.DEMO_LIMIT : path.startsWith(JUDGE_API) ? env.JUDGE_LIMIT
   : path === "/api/plant" ? env.TRY_LIMIT // far below the 30 a minute everyone shares (plantStore), so one visitor can't use it all
   : ["/api/release", "/api/accept", "/api/admit"].includes(path) ? env.WRITE_LIMIT : null;
 
 export default {
   async fetch(request, env) {
-    const url = new URL(request.url);
-    if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(url.pathname === "/" ? new Request(new URL("/index.html", url), request) : request);
+    const url = new URL(request.url), asset = p => env.ASSETS.fetch(new Request(new URL(p, url), request));
+    if (env.SITE === "desk" && url.pathname.startsWith(JUDGE_PAGE)) return judgePage(request, env, asset, env.SITE_MODEL);
+    if (!url.pathname.startsWith("/api/")) return url.pathname === "/" ? asset("/index.html") : env.ASSETS.fetch(request);
+    const no = url.pathname.startsWith(JUDGE_API + "/") ? say : refuse; // the chat shows a paid router's plain text as written
     try {
-      if (request.method === "POST" && !(Number(request.headers.get("content-length") ?? NaN) <= MAX_BODY)) return refuse(413, "That request is too large.");
+      if (request.method === "POST" && !(Number(request.headers.get("content-length") ?? NaN) <= MAX_BODY)) return no(413, "That request is too large.");
       const limiter = limiterFor(env, url.pathname);
       if (limiter && !(await limiter.limit({ key: `${networkOf(request.headers.get("cf-connecting-ip"))} ${url.pathname}` })).success)
-        return refuse(429, "Too many requests from your network. Try again in a minute.");
+        return no(429, "Too many requests from your network. Try again in a minute.");
       return await route(request, env);
     } catch (e) {
       console.error(JSON.stringify({ site: env.SITE, path: url.pathname, error: String(e?.message ?? e) }));
-      return refuse(500, "This site's server had a problem. Nothing was released.");
+      return no(500, "This site's server had a problem. Nothing was released.");
     }
   },
 };

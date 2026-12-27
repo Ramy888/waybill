@@ -68,7 +68,7 @@ function onVerdict({ loadId, rows }) {
     if (!slot.ok) { log("Clerk", `No slot booked: ${slot.reason}`, true); approve.disabled = false; approve.textContent = "Approve and sign release"; return; }
     log("Warehouse", `Moved L-4471 to the ${slot.at} slot, confirmed in Lakeside Warehouse's own window`);
     approve.textContent = `Asking ${good.home} again…`;
-    let r; try { r = await (await fetch("api/release", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ loadId: "L-4471", dot: good.dot, priceUsd: good.price, arrivesAt: good.eta, bookingId: slot.bookingId, desk: deskId }) })).json(); } catch { r = { released: false, reasons: ["the desk's server did not answer"] }; }
+    let r; try { r = await (await fetch("/api/release", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ loadId: "L-4471", dot: good.dot, priceUsd: good.price, arrivesAt: good.eta, bookingId: slot.bookingId, desk: deskId }) })).json(); } catch { r = { released: false, reasons: ["the desk's server did not answer"] }; }
     if (!r.released) { log("Clerk", `Did not sign: ${(r.reasons || ["unknown"]).join("; ")}`, true); c.replaceChildren(el("h3", "", "Not signed"), el("p", "", cap((r.reasons || []).join("; ")))); return; }
     release = r; log("Clerk", `Asked ${good.home} again, then signed release ${r.code} for truck ${r.claims.truck}`);
     c.replaceChildren(el("h3", "", "Release signed"), button("solid", "See it as the driver", () => show("driver"))); drawDriver();
@@ -133,7 +133,7 @@ function drawDriver() {
       const { act, carrierSite } = await import("./gate.js"), site = carrierSite(c.dot);
       const a = await act(site, c.carrier, "accept_release", { code: release.code, loadId: c.loadId, truck: c.truck }, box);
       let r = { accepted: false, reason: a.reason || "the carrier didn't accept" };
-      if (a.ok) try { r = await (await fetch("api/accept", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: release.code, acceptanceId: a.acceptanceId }) })).json(); } catch { r = { accepted: false, reason: "the desk's server did not answer" }; }
+      if (a.ok) try { r = await (await fetch("/api/accept", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: release.code, acceptanceId: a.acceptanceId }) })).json(); } catch { r = { accepted: false, reason: "the desk's server did not answer" }; }
       if (!r.accepted) { log("Driver", `Not accepted: ${r.reason}`, true); e.target.disabled = false; box.append(el("p", "why", cap(r.reason))); return; }
       release.accepted = true; log("Driver", `Accepted release ${release.code} in ${c.carrier}'s own window; the desk checked it with ${host(site)}`); drawDriver();
     }));
@@ -152,7 +152,7 @@ const until = ms => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minut
 // The desk's server decides at the dock: signature, expiry, truck, and whether it was used before.
 async function gate(label) {
   const code = $("#code").value.trim(), truck = $("#plate").value.trim();
-  let r; try { r = await (await fetch("api/admit", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, truck }) })).json(); } catch { r = { admit: false, reason: "The desk's server did not answer. Don't load the truck; call the dispatcher." }; }
+  let r; try { r = await (await fetch("/api/admit", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, truck }) })).json(); } catch { r = { admit: false, reason: "The desk's server did not answer. Don't load the truck; call the dispatcher." }; }
   const g = el("div", "gate " + (r.admit ? "yes" : "stop"));
   if (typeof label === "string") g.append(el("p", "what", `Checked: ${label} (${code.replaceAll("-", "\u2011")}, truck ${truck || "none"})`));
   g.append(el("h2", "", r.admit ? "Open the door" : "Stop"), el("p", "", r.admit ? `Signed for ${r.claims.carrier}, truck ${r.claims.truck}, load ${r.claims.loadId}, valid until ${until(r.claims.expiresAt)}. Now used: it won't open again.` : `${r.reason} Don't load the truck; call the dispatcher.`));
@@ -228,6 +228,15 @@ drawDriver();
 // Opened from the release's QR code: the dock check, with the code filled in.
 const docked = /^#dock=([A-Z2-9]{4}-[A-Z2-9]{4})$/.exec(location.hash);
 if (docked) { show("guard"); $("#code").value = docked[1]; $("#plate").value = ""; $("#plate").focus(); }
+// The judge link: swap its pass for a cookie, then open the same page on a real AI (src/judge.mjs).
+function openJudge() {
+  const judge = /^#judge=([\w-]{20,})$/.exec(location.hash);
+  if (!judge) return;
+  const clean = () => history.replaceState(null, "", location.pathname); // once the server has answered; until then a reload tries again
+  fetch("/api/judge/start", { method: "POST", body: JSON.stringify({ pass: judge[1] }) }).then(async r => { clean(); return r.ok ? location.replace("/j/") : r.text(); }, () => "The judge link couldn't be checked. Reload it to try again.")
+    .then(why => { if (why) $("#assistant-status").textContent = `${why} This page still works with the demo AI.`; });
+}
+openJudge(); addEventListener("hashchange", openJudge); // also when it is pasted over the open page
 // Light or dark: dark until the visitor chooses, then remembered in this browser (index.html applies it before the first paint).
 const themed = () => { const light = document.documentElement.dataset.theme === "light"; $("#theme").setAttribute("aria-pressed", light); $("[name=theme-color]").content = light ? "#e4eaea" : "#07141c"; return light; };
 $("#theme").onclick = () => { document.documentElement.dataset.theme = localStorage.waybillTheme = themed() ? "dark" : "light"; themed(); };

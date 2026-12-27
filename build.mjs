@@ -8,7 +8,7 @@ import path from "node:path";
 const ROOT = import.meta.dirname, SRC = path.join(ROOT, "src"), OUT = path.join(ROOT, process.env.WAYBILL_DOMAIN ? "dist-live" : "dist");
 
 import { DEMO_PATH } from "./src/demo.mjs";
-import { RULES, agent, confirmAction, esc, module_, partnerAgent, quoteAction, read, writeSite } from "./src/site.mjs";
+import { RULES, SITE_MODEL, agent, confirmAction, esc, module_, partnerAgent, quoteAction, read, writeSite } from "./src/site.mjs";
 import { SITES, REGISTER, DEV_DOMAINS, OFFERED_BY, LOADS, SLOTS, WAREHOUSE, carriers } from "./src/world.mjs";
 export { SITES };
 const url = k => `${SITES[k].origin}/${SITES[k].net}`;
@@ -116,11 +116,11 @@ const partnerPage = (k, s) => readFileSync(path.join(SRC, "partner/index.html"),
 // --- hosting ------------------------------------------------------------------------
 const worker = (k, i) => ({ name: process.env.WAYBILL_DOMAIN ? new URL(SITES[k].origin).hostname.split(".")[0] : `waybill-local-${k}`, main: "../src/worker.mjs", compatibility_date: "2026-12-22",
   compatibility_flags: ["fetch_redirect_error", "global_fetch_strictly_public"], // carriers are fetched over the public web, even on our own account
-  workers_dev: true, preview_urls: false, define: { "process.env.WAYBILL_DOMAIN": JSON.stringify(process.env.WAYBILL_DOMAIN || "") }, vars: { SITE: k },
-  assets: { directory: `./${k}`, binding: "ASSETS", html_handling: "none", run_worker_first: ["/", "/api/*"] },
+  workers_dev: true, preview_urls: false, define: { "process.env.WAYBILL_DOMAIN": JSON.stringify(process.env.WAYBILL_DOMAIN || "") }, vars: { SITE: k, SITE_MODEL },
+  assets: { directory: `./${k}`, binding: "ASSETS", html_handling: "none", run_worker_first: ["/", "/api/*", ...(k === "desk" ? ["/j/*"] : [])] },
   observability: { enabled: true, logs: { enabled: true, invocation_logs: false } }, // our own error lines only, not visitors' requests
   ...(k === "desk" || k === "impostor" ? { durable_objects: { bindings: [{ name: "STORE", class_name: "Store" }] }, migrations: [{ tag: "v1", new_sqlite_classes: ["Store"] }] } : {}),
-  ratelimits: [{ name: "WRITE_LIMIT", namespace_id: `44710${i}`, simple: { limit: 30, period: 60 } }, { name: "DEMO_LIMIT", namespace_id: `44711${i}`, simple: { limit: 240, period: 60 } }, { name: "TRY_LIMIT", namespace_id: `44712${i}`, simple: { limit: 6, period: 60 } }] });
+  ratelimits: [{ name: "WRITE_LIMIT", namespace_id: `44710${i}`, simple: { limit: 30, period: 60 } }, { name: "DEMO_LIMIT", namespace_id: `44711${i}`, simple: { limit: 240, period: 60 } }, { name: "TRY_LIMIT", namespace_id: `44712${i}`, simple: { limit: 6, period: 60 } }, { name: "JUDGE_LIMIT", namespace_id: `44713${i}`, simple: { limit: 60, period: 60 } }] });
 
 // --- write --------------------------------------------------------------------------
 rmSync(OUT, { recursive: true, force: true });
