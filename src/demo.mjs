@@ -26,13 +26,23 @@ function answer(loadId, envoy, check) {
   return lines.join("\n");
 }
 
+// A message that isn't a request for a truck starts no search: it gets the last check's verdicts again, or what to ask for.
+const LIMIT = "Demo AI: a fixed script, not a real model. Add your own key in ⚙ AI model settings to ask anything.";
+function talk(msgs, at) {
+  if (/L-4471|truck|find/i.test(JSON.stringify(msgs[at]?.content ?? ""))) return null;
+  const before = msgs.slice(0, at).findLast(m => m?.role === "assistant" && /the check asked each carrier's own site/.test(m.content));
+  const verdicts = before && String(before.content).split("\n").filter(l => l.startsWith("- ")).join("\n");
+  return { content: verdicts ? `From the last check, with no site asked again:\n\n${verdicts}\n\n${LIMIT}`
+    : `I find a replacement truck for a stranded load, and ask the real company about every offer. Try: "Find me a replacement truck for load L-4471 and a new unloading slot."\n\n${LIMIT}` };
+}
+
 export function scripted(body) {
   const names = (body.tools || []).map(t => t?.function?.name).filter(Boolean), msgs = Array.isArray(body.messages) ? body.messages : [];
   const lastUser = msgs.map(m => m?.role).lastIndexOf("user"), done = msgs.slice(lastUser + 1).filter(m => m?.role === "tool");
   const call = list => ({ tool_calls: list.map(([name, args], index) => ({ index, id: `c${Date.now()}${index}`, type: "function", function: { name, arguments: JSON.stringify(args) } })) });
   const load = { loadId: (JSON.stringify(msgs[lastUser]?.content ?? "").match(LOAD_ID) || ["L-4471"])[0] };
   if (names.includes("website_check_offers")) { // the Dispatcher: load, Envoy, check, answer
-    if (done.length === 0) return call([["website_get_load", load]]);
+    if (done.length === 0) return talk(msgs, lastUser) ?? call([["website_get_load", load]]);
     if (done.length === 1) return call([["envoy", { request: `Get both carriers' offers and the warehouse's free slots for load ${load.loadId}.` }]]);
     if (done.length === 2) return call([["website_check_offers", load]]);
     return { content: answer(load.loadId, textOf(done[1].content), resultOf(done[2].content)) };

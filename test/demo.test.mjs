@@ -33,3 +33,11 @@ test("a long reply can't tie up the demo", () => {
   const t = performance.now(); final([], "Free slots for ".repeat(20000)); assert.ok(performance.now() - t < 500, "took " + Math.round(performance.now() - t) + " ms");
   assert.match(final([], "Free slots for L-4471-K7Q2: 12:00, 14:30."), /Lakeside Warehouse: 12:00, 14:30\./);
 });
+
+test("a message that isn't a truck request starts no search: what to ask for first, the last verdicts after a check", () => {
+  const ask = (content, before = []) => scripted({ tools: DESK_TOOLS, messages: [...before, { role: "user", content }] });
+  assert.match(ask("hello, what can you do?").content, /Try: "Find me a replacement truck/);
+  const after = ask("who was refused, and why?", [{ role: "user", content: "x" }, { role: "assistant", content: "Load L-4471: the check asked each carrier's own site.\n\n- Harborline Freight Inc: $1190: REFUSED (x)\n\nRecommended: none" }]);
+  assert.match(after.content, /no site asked again[\s\S]*Harborline Freight Inc: \$1190: REFUSED/);
+  assert.ok(ask("Find me a truck").tool_calls && ask("Load L-4471-K7Q2 please").tool_calls);
+});

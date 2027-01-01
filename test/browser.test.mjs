@@ -264,6 +264,26 @@ test("time the visitor takes to allow the check is not the AI's: the answer stil
   });
 });
 
+test("the chat is a pop-up: the card opens it, keeps its history and says when it waits for an answer", { timeout: 90e3 }, async () => {
+  await withDesk({}, [], async run => {
+    await run.evaluate(`window.__nsweb.engine.onConsent = () => { dispatchEvent(new CustomEvent("waybill:asking", { detail: "Prairie Fern" })); return new Promise(r => window.__answer = r); }; document.querySelector("#open-chat").click(); 1`);
+    assert.deepEqual(JSON.parse(await run.evaluate(`JSON.stringify([document.querySelector("#chat").matches(":popover-open"), document.activeElement.id, /L-4471/.test(document.querySelector("#ns-input").value)])`)), [true, "ns-input", true]);
+    await run.evaluate(`document.querySelector("#ns-send").click(); 1`);
+    await wait(run, until("window.__answer", "1"));
+    await run.evaluate(`document.querySelector("#chat-close").click(); 1`);
+    assert.equal(await run.evaluate(`document.querySelector("#chat").matches(":popover-open")`), false);
+    assert.match(await run.evaluate(`document.querySelector(".caller").innerText`), /Waiting for you: may the agents contact Prairie Fern\?[\s\S]*Answer in the chat/);
+    await run.evaluate(`window.__nsweb.engine.onConsent = async () => "decline"; window.__answer("decline"); document.querySelector("#open-chat").click(); 1`);
+    assert.match(await wait(run, until(`/No offers to show/.test(document.querySelector("#slips").textContent)`, `document.querySelector("#slips").textContent`)), /No offers to show/);
+    assert.match(await run.evaluate(`document.querySelector(".ns-msg.user").innerText`), /Find me a replacement truck/);
+    // Outside a message (Approve and sign), a question opens the closed chat, and the answer closes it again.
+    await run.evaluate(`document.querySelector("#chat-close").click(); 1`);
+    const open = `document.querySelector("#chat").matches(":popover-open")`, asking = who => `dispatchEvent(new CustomEvent("waybill:asking", { detail: ${JSON.stringify(who)} })); ${open}`;
+    await wait(run, until(`/Answered/.test(document.querySelector("#chat-state").textContent)`, "1"));
+    assert.equal(await run.evaluate(asking("Lakeside Warehouse")), true); assert.equal(await run.evaluate(asking("")), false);
+  });
+});
+
 test("a key the visitor saves goes to the provider route, never to the demo AI or any of our servers", { timeout: 90e3 }, async () => {
   const { PageScripts } = await import("../../vendor/agentic-web/tests/linking/chrome/page_scripts.mjs");
   await withDesk({}, [], async (run, reqLog) => {
@@ -335,6 +355,7 @@ test("federal lookup: register out of reach is \"can't check\", a record is neve
     // The main button writes the load id into the chat (it once wrote the click event instead).
     await run.evaluate(`document.querySelector("[data-run]").click(); 1`);
     assert.equal(await run.evaluate(`document.querySelector("#ns-input").value`), "Find me a replacement truck for load L-4471 and a new unloading slot.");
+    await run.evaluate(`document.querySelector("#chat-close").click(); 1`);
     // Typed or pasted text, which obeys the field's limits (setting .value doesn't): the number must never be cut to another carrier's.
     await run.evaluate(`{ const i = document.querySelector("#usdot"); i.value = ""; i.focus(); document.execCommand("insertText", false, "USDOT # 9900001 "); } 1`);
     assert.match(await lookUp(run, null), /Harborline Freight Inc is fictional/);

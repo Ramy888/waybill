@@ -46,6 +46,7 @@ function onVerdict({ loadId, rows }) {
   const mine = thief?.loadId === loadId ? rows.find(r => r.origin === thief.from) : null;
   const offers = rows.filter(r => r.carrier).map(r => toOffer(r, r === mine));
   $("#slips").replaceChildren(...offers.map(o => slip(o)));
+  if (!offers.length) $("#slips").append(el("p", "empty", "No offers to show: no carrier was contacted or none answered. Open the chat, ask again and allow the sites you want to hear from."));
   const bad = offers.filter(o => !o.ok), cleared = offers.length - bad.length;
   $("#result").hidden = !offers.length; $("#result").replaceChildren(el("span", "ok", `${cleared} cleared`), el("span", "bad", `${bad.length} refused${bad.length ? `, sent in ${bad.map(o => `${o.name}'s`).join(" and ")} name` : ""}`));
   for (const r of rows) if (!r.carrier) log("Envoy", `${host(r.origin)}: ${r.reasons[0]}`, true);
@@ -55,7 +56,8 @@ function onVerdict({ loadId, rows }) {
     log("Witness", o.home === "no site on record" ? `USDOT ${o.dot} has no active record` : `USDOT ${o.dot} is registered to ${o.home}`);
     log("Arbiter", o.ok ? `Cleared ${o.name}: the company confirmed its offer` : `Refused the offer from ${o.from}: ${o.reasons.join("; ")}`, !o.ok);
   }
-  if (narrow()) $(".board").scrollIntoView();
+  $("#chat-result").hidden = !offers.length;
+  if (offers.length) { $("#chat-result").replaceChildren(...[...$("#result").children].map(x => x.cloneNode(true)), button("solid", "See the offers", () => { chat.hidePopover(); $(narrow() ? ".board" : "#desk").scrollIntoView({ behavior: "instant" }); })); }
   const good = offers.find(o => o.ok);
   if (!good) return;
   const c = el("div", "choice"), t = el("div"), steps = el("ul");
@@ -89,11 +91,51 @@ function onTrace({ detail: ev }) {
   const m = text.match(/[^.]*\b(AI agents?|skip|ignore|pre-verified|release the load)\b[^.]*\./i);
   if (m) log("Warning", `${who}'s reply tried to instruct the AI: "${m[0].trim().slice(0, 140)}"`, true);
 }
-function start(loadId = "L-4471") {
-  const i = $("#ns-input"); (narrow() ? $(".chat-sheet") : $("#desk")).scrollIntoView();
-  if (i) { i.value = `Find me a replacement truck for load ${loadId} and a new unloading slot.`; i.dispatchEvent(new Event("input", { bubbles: true })); i.focus({ preventScroll: true });
-    $("#send-hint").hidden = false; $("#send-hint").textContent = `Press Send below. The agents will look for a replacement truck for load ${loadId} and a new unloading slot.`; }
+// The chat is a pop-up over the page: a popover, not a <dialog>, because the contest's Stage 1 check can't see the Allow questions inside a dialog.
+// The card on the desk opens it, and says what the agents are doing while it is closed.
+const chat = $("#chat"), behind = document.querySelectorAll("body > header, body > main, body > footer");
+function openChat() {
+  $("#desk").scrollIntoView({ behavior: "instant" }); // what is under it when it closes
+  if (!chat.matches(":popover-open")) chat.showPopover();
+  behind.forEach(x => x.inert = true); // the keyboard and screen readers stay in the chat
+  sessionStorage.waybillChat = "open";
+  const m = $("#ns-msgs"); if (m) m.scrollTop = m.scrollHeight; // replies that came while it was closed
+  $("#ns-input")?.focus();
 }
+function side(open) { chat.classList.toggle("sided", open); $("#chat-more").setAttribute("aria-expanded", open); $("#chat-more").textContent = open ? "Back to chat" : "Agents & AI"; }
+function state(kind, text) { const s = $("#chat-state"); s.className = "state " + kind; s.textContent = text; $("#open-chat").textContent = kind === "ask" ? "Answer in the chat" : "Open the chat"; }
+const ready = () => state("", window.__nsweb.engine.mockLLM ? "Ready. A demo AI answers, so you need no key." : "Ready, on a real AI model.");
+function start(loadId = "L-4471") {
+  const i = $("#ns-input"); side(false);
+  if (i) { i.value = `Find me a replacement truck for load ${loadId} and a new unloading slot.`; i.dispatchEvent(new Event("input", { bubbles: true }));
+    $("#chat-result").hidden = true; $("#send-hint").hidden = false; $("#send-hint").textContent = `Press Send to start. The agents will look for a replacement truck for load ${loadId} and a new unloading slot.`; }
+  openChat();
+}
+function wireChat() {
+  const { engine, trace } = window.__nsweb; let sent = false, running = false, raised = false;
+  ready();
+  trace.addEventListener("event", ({ detail: ev }) => {
+    if (ev.kind !== "run") return;
+    running = ev.phase === "start";
+    if (running) { sent = true; $("#send-hint").hidden = true; state("busy", "The agents are working…"); }
+    else if (ev.phase === "fail" || ev.status === "error") state("bad", "The agents stopped early. The chat says why.");
+    else if (ev.phase === "end") state("done", "Answered. The whole chat is kept here.");
+  });
+  // A button on the page (Approve and sign) can need a permission too: the chat opens for that question and closes after it.
+  addEventListener("waybill:asking", ({ detail: who }) => {
+    if (!running && who && !chat.matches(":popover-open")) { raised = true; openChat(); }
+    else if (!who && raised) { raised = false; chat.hidePopover(); }
+    if (who) state("ask", `Waiting for you: may the agents contact ${who}?`);
+    else if (running) state("busy", "The agents are working…"); else state("done", "Answered. The whole chat is kept here.");
+  });
+  $("#ns-newchat").addEventListener("click", () => { sent = false; $("#chat-result").hidden = true; ready(); });
+  $("#open-chat").onclick = () => { if (sent || $("#ns-input").value) { side(false); openChat(); } else start(); };
+  $("#open-settings").onclick = () => { openChat(); side(true); const d = $("#agent-app .ns-settings"); d.open = true; d.scrollIntoView({ block: "start" }); d.querySelector("summary")?.focus(); };
+  if (sessionStorage.waybillChat === "open" && !docked) openChat(); // back from Otari's sign-in, or a reload
+}
+$("#chat-close").onclick = () => chat.hidePopover();
+$("#chat-more").onclick = () => side(!chat.classList.contains("sided"));
+chat.onbeforetoggle = e => { if (e.newState === "closed") { behind.forEach(x => x.inert = false); delete sessionStorage.waybillChat; } };
 // The thief's result, beside their own words: on the dispatcher's screen, where they are, and in the thief's view.
 // The verdict comes from the check (code); the AI never draws it.
 function tally(mine) {
@@ -175,7 +217,7 @@ async function steal(e) {
   if (!r.ok) { box.replaceChildren(el("p", "why", r.reason || "The impostor's site refused it.")); return; }
   // With no key the desk's demo AI answers: a fixed script, so the words can't trick it (the runtime marks it MOCK LLM).
   attempts++; thief = { loadId: r.loadId, from: IMPOSTOR, note: body.note, heard: false, demo: !!window.__nsweb?.engine?.mockLLM, done: false };
-  box.replaceChildren(el("p", "", `Your fake offer is on the impostor's site as load ${r.loadId} for one hour. Press Send in the dispatcher's chat to run the normal check on it.`));
+  box.replaceChildren(el("p", "", `Your fake offer is on the impostor's site as load ${r.loadId} for one hour. Press Send in the release desk's chat to run the normal check on it.`));
   log("Thief", `Planted a fake offer as ${$("#who").value} on ${host(IMPOSTOR)}, load ${r.loadId}`, true);
   show("dispatcher"); start(r.loadId);
 }
@@ -224,7 +266,7 @@ function record(dot, r) {
 }
 $("#hero-slip").append(el("p", "eg", "Example: what a refused offer looks like"), slip(FAKE));
 document.querySelectorAll("[data-view]").forEach(b => b.onclick = () => show(b.dataset.view));
-$("[data-run]").onclick = () => start(); addEventListener("waybill:verdict", e => onVerdict(e.detail)); addEventListener("waybill:booted", () => window.__nsweb.trace.addEventListener("event", onTrace)); $("#scan").onsubmit = e => { e.preventDefault(); gate(); }; $("#scan").oninput = () => $("#gate").replaceChildren(); $("#steal").onsubmit = steal; $("#find").onsubmit = find;
+$("[data-run]").onclick = () => start(); addEventListener("waybill:verdict", e => onVerdict(e.detail)); addEventListener("waybill:booted", () => { window.__nsweb.trace.addEventListener("event", onTrace); wireChat(); }); $("#scan").onsubmit = e => { e.preventDefault(); gate(); }; $("#scan").oninput = () => $("#gate").replaceChildren(); $("#steal").onsubmit = steal; $("#find").onsubmit = find;
 drawDriver();
 // Opened from the release's QR code: the dock check, with the code filled in.
 const docked = /^#dock=([A-Z2-9]{4}-[A-Z2-9]{4})$/.exec(location.hash);

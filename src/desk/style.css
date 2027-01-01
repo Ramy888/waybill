@@ -127,11 +127,40 @@ nav .short{display:none}
 .load dl{margin-top:16px;border-top:1px solid var(--rule)}
 .load dl div{display:grid;grid-template-columns:104px 1fr;gap:12px;padding:6px 0;border-bottom:1px solid var(--rule)}
 .load dt{color:var(--gold);line-height:1.8}
-/* Before the first run the chat is short, so the typed request and Send are in view. */
-.desk:has(.empty) #agent-app.ns-composed-app [data-ns-slot="chat"]{height:360px}
-.desk:has(.empty) #agent-app.ns-composed-app [data-ns-slot="chat"]>.ns-chat{min-height:0}
+/* The card that opens the chat, and says what the agents are doing while it is closed. */
+.caller{background:var(--chat);border:1px solid var(--chat-rule);border-radius:var(--r2);padding:24px 26px 26px;box-shadow:var(--lift)}
+.caller h2{font-size:1.75rem}
+.caller p{margin-top:8px}
+.caller-go{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+.caller-go .solid{flex:1 1 auto}
+.state{display:flex;gap:10px;font-weight:600;color:var(--chat-muted)}
+.state::before{content:"";flex:none;width:10px;height:10px;border-radius:50%;margin-top:.5em;background:var(--chat-link)}
+.state.done{color:var(--ok)}.state.bad{color:var(--bad)}.state.ask{color:var(--hot)}
+.state:is(.done,.bad,.ask)::before{background:currentColor}
+@media (min-width:901px) and (min-height:760px){.talk{position:sticky;top:100px}}
 .board{scroll-margin-top:100px}
-.chat-sheet{scroll-margin-top:100px;scrollbar-color:var(--thumb) var(--chat);background:var(--chat);color:var(--text);border-radius:var(--r2);overflow:hidden;box-shadow:var(--lift)}
+html:has(#chat:popover-open){overflow:hidden;scrollbar-gutter:stable}
+#chat{color:inherit;position:fixed;inset:0;margin:auto;padding:0;border:1px solid var(--chat-rule);width:min(1160px,94vw);height:min(880px,92dvh);max-width:none;max-height:none;flex-direction:column}
+#chat:popover-open{display:flex}
+#chat::backdrop{background:rgb(4 12 17/.74)}
+.chat-tools{position:absolute;top:10px;right:12px;display:flex;gap:8px;z-index:2}
+.chat-tools .more{display:none}
+.shut{display:grid;place-items:center;width:44px;height:44px;border:0;background:none;color:var(--text);border-radius:var(--r1)}
+.shut:hover{background:var(--chat-up)}
+.shut svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+#send-hint,.chat-result{order:1;flex:none}
+#agent-app{flex:1;min-height:0}
+.chat-result{display:flex;flex-wrap:wrap;gap:8px 22px;align-items:center;padding:12px 18px;background:var(--choice);border-top:1px solid var(--choice-rule);font-weight:600}
+.chat-result[hidden],#send-hint[hidden]{display:none}
+.chat-result .ok{color:var(--ok)}.chat-result .bad{color:var(--bad)}
+.chat-result button{margin-left:auto}
+#agent-app.ns-composed-app{display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr) 340px}
+#agent-app [data-ns-slot="header"]{grid-column:1/-1}
+#agent-app :is(.ns-chat,.ns-agents,.ns-settings){border:0;border-radius:0}
+#agent-app .ns-settings{border-top:1px solid var(--chat-rule)}
+.chat-side{overflow:auto;overscroll-behavior:contain;border-left:1px solid var(--chat-rule)}
+#agent-app .ns-msgs{overscroll-behavior:contain}
+.chat-sheet{scrollbar-color:var(--thumb) var(--chat);background:var(--chat);color:var(--text);border-radius:var(--r2);overflow:hidden;box-shadow:var(--lift)}
 .slips{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:28px;margin-top:18px;align-items:start}
 .empty{border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);padding:clamp(36px,6vw,80px) 0;font:400 var(--t-3)/1.3 var(--head);max-width:26em}
 .result{display:flex;flex-wrap:wrap;gap:4px 26px;margin-top:12px;font-weight:600}
@@ -264,14 +293,15 @@ footer p{max-width:62ch}
 :root:not([data-theme=light]) #agent-app select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='8'%3E%3Cpath d='M1 1l6 6 6-6' fill='none' stroke='%23f6efe0' stroke-width='1.6'/%3E%3C/svg%3E")}
 :root:not([data-theme=light]) #agent-app .ns-llmbadge:is(.mock,.pending){color:var(--hot);border-color:var(--hot)}
 :root:not([data-theme=light]) #agent-app .ns-llmbadge.real{color:var(--ok)}:root:not([data-theme=light]) #agent-app .ns-llmbadge.error{color:var(--bad)}
-#agent-app.ns-composed-app [data-ns-slot="chat"]{height:560px}
+#agent-app.ns-composed-app [data-ns-slot="chat"]{height:auto;min-height:0}
+#agent-app.ns-composed-app [data-ns-slot="chat"]>.ns-chat{height:100%;min-height:0}
 #agent-app .ns-consent{background:var(--chat-up);border:1px solid var(--chat-link);border-radius:var(--r2)}
 #agent-app .ns-consent-actions button{min-height:44px;padding:10px 18px;border-radius:var(--r1);font-size:1rem}
 #agent-app .ns-consent-actions button.ghost{color:var(--chat-link);border:1px solid var(--chat-link)}
 #agent-app .ns-msg table{display:block;overflow-x:auto;max-width:100%}
 #agent-app .ns-msg td,#agent-app .ns-msg th{min-width:5.5em;vertical-align:top}
 #agent-app label{margin-bottom:4px}
-#agent-app .ns-header{padding:14px 16px}
+#agent-app .ns-header{padding:14px 68px 14px 16px}
 #send-hint{padding:12px 16px;background:var(--lamp);color:var(--night);font-weight:600;font-size:1rem;line-height:1.4}
 #assistant-status:empty{display:none}
 #assistant-status{padding:16px 24px 0;color:var(--bad);font-weight:600}
@@ -288,7 +318,14 @@ footer p{max-width:62ch}
  .hero::before{background:linear-gradient(180deg,rgb(7 20 28/.72),rgb(7 20 28/.4) 46%,rgb(7 20 28/.55) 78%,var(--night))}
  .hero .plate{object-position:25% 100%}
  .hero-slip{justify-self:start;max-width:480px}
- .desk:not(:has(.empty)) .board{order:-1}
+ #chat{width:100vw;height:100dvh;border:0;border-radius:0}
+ .chat-tools .more{display:block;min-height:44px;padding:8px 12px;font-size:.9375rem}
+ #agent-app.ns-composed-app{grid-template-columns:minmax(0,1fr)}
+ #agent-app .ns-header{padding:18px 16px 12px}#agent-app .ns-title{font-size:.9375rem;flex-basis:100%;margin-bottom:12px}
+ #agent-app .ns-llmbadge{margin-left:0}
+ #agent-app .ns-consent-actions button{padding:10px 12px}
+ .sided #send-hint{display:none}
+ .chat-side,.sided [data-ns-slot="chat"]{display:none}.sided .chat-side{display:block;border:0}
  .slips .slip.no{order:-1}.slips .loot-result{order:-2}
  .road,.door,.fog{grid-column:1/-1;height:clamp(340px,64vw,560px)}
  .door{grid-column:3/-1}.fog{grid-column:1/11}
@@ -298,6 +335,7 @@ footer p{max-width:62ch}
  [data-theme=light] .scene.side .plate,[data-theme=light] .scene.side::before{display:none}
 }
 @media (max-width:560px){
+ #agent-app #ns-newchat{margin-left:auto;min-height:0;padding:4px 10px;font-size:.875rem;border:0!important;text-decoration:underline}
  .bar::before{top:-9px;height:8px;left:-8px;right:-8px}
  .bar{top:8px;left:8px;right:8px;flex-direction:column;align-items:stretch;gap:0;padding:12px 6px 2px}
  .theme{position:absolute;top:2px;right:4px}

@@ -42,7 +42,7 @@
   </div>
 
   <div class="desk" id="desk">
-    <aside class="talk" aria-label="Chat with the Dispatcher">
+    <aside class="talk" aria-label="The load and its release desk">
       <div class="load">
         <h2>Load L-4471</h2>
         <dl>
@@ -52,16 +52,18 @@
           <div><dt>Due at</dt><dd>Lakeside Warehouse by 12:30</dd></div>
         </dl>
       </div>
-      <div class="chat-sheet">
+      <section class="caller" aria-labelledby="caller-title">
+        <h2 id="caller-title">Release desk chat</h2>
+        <p>Ask for a truck in plain words. The agents ask each carrier's own site, and ask you before they contact anyone.</p>
+        <p class="state" id="chat-state" role="status">Starting the agents…</p>
         <p id="assistant-status" role="status"></p>
-        <p id="send-hint" hidden></p>
-        <div id="agent-app"><div data-ns-slot="header"></div><div data-ns-slot="chat"></div><div data-ns-slot="agents"></div><div data-ns-slot="settings"></div></div>
-      </div>
+        <div class="caller-go"><button type="button" class="solid" id="open-chat" aria-haspopup="dialog" aria-controls="chat">Open the chat</button><button type="button" class="plain" id="open-settings" aria-haspopup="dialog" aria-controls="chat">AI settings</button></div>
+      </section>
     </aside>
     <div class="board">
       <h2 id="board-title">Offers</h2>
       <p class="result" id="result" role="status" hidden></p>
-      <div class="slips" id="slips"><p class="empty">No offers yet. Send the request in the release desk's chat. Its agents ask two carriers and the warehouse, then check each offer with the real company.</p></div>
+      <div class="slips" id="slips"><p class="empty">No offers yet. Open the chat and send the request. The agents ask two carriers and the warehouse, then check each offer with the real company.</p></div>
       <div id="decision"></div>
       <section class="trail" id="trail" hidden><h2>Who asked whom</h2><p class="legend">The Envoy (AI) asks other sites. Witness reads the carrier register and Arbiter decides by fixed rules: both are code, not AI.</p><ol id="log"></ol></section>
     </div>
@@ -127,6 +129,12 @@
   </div>
 </section>
 </main>
+<section id="chat" class="chat-sheet" aria-label="Release desk chat" popover>
+  <div class="chat-tools"><button type="button" class="plain more" id="chat-more" aria-expanded="false" aria-controls="chat-side">Agents &amp; AI</button><button type="button" class="shut" id="chat-close" aria-label="Close the chat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+  <p id="send-hint" hidden></p>
+  <div class="chat-result" id="chat-result" role="status" hidden></div>
+  <div id="agent-app"><div data-ns-slot="header"></div><div data-ns-slot="chat"></div><div class="chat-side" id="chat-side"><div data-ns-slot="agents"></div><div data-ns-slot="settings"></div></div></div>
+</section>
 <footer><p>Waybill stops someone borrowing a carrier's name. It can't spot a thief who has bought or taken over the real company.</p>
 <p class="credits">Photographs from Unsplash: <a href="https://unsplash.com/photos/zEz_fp7-VOc">Michael Odelberth</a>, <a href="https://unsplash.com/photos/3jG-UM8IZ40">Seb Creativo</a>, <a href="https://unsplash.com/photos/DrWhgoS3hN8">Shekai</a>, <a href="https://unsplash.com/photos/2EzToBLfQY0">67street. art</a>, <a href="https://unsplash.com/photos/1koWZhBM3i8">Austin</a>.</p></footer>
 </body>
