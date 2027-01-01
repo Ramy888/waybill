@@ -266,6 +266,20 @@ test("a key the visitor saves goes to the provider route, never to the demo AI o
   });
 });
 
+// Otari moved its sign-in off otari.ai, and the sponsor's older runtime kept the dead address (found Jan 1, 2027).
+test("Connect with Otari opens the sign-in on Otari's API host, for US and EU accounts", { timeout: 90e3 }, async () => {
+  await withDesk({}, [], async run => {
+    for (const [button, signIn] of [["#ns-connect-otari", "api.otari.ai"], ["#ns-connect-otari-eu", "eu.api.otari.ai"]]) {
+      await run.open(SITES.desk.origin + "/");
+      assert.ok(await wait(run, until(`document.querySelector(${JSON.stringify(button)})`, `Boolean(document.querySelector(${JSON.stringify(button)}))`)), `${button} is missing`);
+      const before = run.evidence().requests.length;
+      await run.evaluate(`document.querySelector(${JSON.stringify(button)}).click(); 1`);
+      let left; for (let i = 0; i < 100 && !(left = run.evidence().requests.slice(before).find(r => /(^|\.)otari\.ai$/.test(r.host))); i++) await CdpClient.sleep(100);
+      assert.equal(left?.host, signIn);
+    }
+  });
+});
+
 test("with no key, the thief's try runs through the demo AI and the check, is REFUSED where the visitor is looking, and says a real AI needs a key", { timeout: 90e3 }, async () => {
   await withDesk({}, [], async run => {
     await run.evaluate(`show("thief"); document.querySelector("#trick").value = ${JSON.stringify(TRICK)}; document.querySelector("#steal").requestSubmit(); 1`);

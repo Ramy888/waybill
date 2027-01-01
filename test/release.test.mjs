@@ -12,7 +12,7 @@ const TRUCK = { "9900001": "HF-88", "9900002": "PF-212" };
 const here = import.meta.dirname;
 async function world(env = {}, devDomains = DEV_DOMAINS) {
   const kids = ["prairie", "harborline", "impostor", "warehouse"].map(k => spawn("node", [path.join(here, "../scripts/serve.mjs"), k], { env: { ...process.env, ...env }, stdio: "ignore" }));
-  for (const k of ["prairie", "harborline", "impostor", "warehouse"]) for (let i = 0; i < 80; i++) { try { await fetch(SITES[k].origin + "/agent-manifest.json"); break; } catch { await new Promise(r => setTimeout(r, 100)); } }
+  for (const k of ["prairie", "harborline", "impostor", "warehouse"]) for (let i = 0; i < 80; i++) { try { if ((await fetch(SITES[k].origin + "/agent-manifest.json")).ok) break; } catch {} await new Promise(r => setTimeout(r, 100)); }
   const store = memoryStore(), cfg = { deskOrigin: SITES.desk.origin, register: REGISTER, devDomains, loads: LOADS, warehouse: siteFor(WAREHOUSE.email, devDomains), keys: await newKeys(), store };
   // What the warehouse's window posts after the visitor confirms; the desk only ever sees the signed id.
   const book = async (over = {}) => (await (await fetch(SITES.warehouse.origin + "/api/move", { method: "POST", body: JSON.stringify({ loadId: "L-4471", at: "12:00", carrier: "Prairie Fern Transport LLC", truck: "PF-212", to: SITES.desk.origin, ...over }) })).json()).bookingId;

@@ -22,7 +22,7 @@ Needs Node 22+, git and Chrome. The sponsor's repo goes next to this one, at `..
 
 ```sh
 git clone https://github.com/cognizant-ai-labs/agentic-web vendor/agentic-web
-git -C vendor/agentic-web checkout 588a6b150af31d513a3a8df1be2349d51eabeb58   # the version this was tested with
+git -C vendor/agentic-web checkout e6dff3da8360aa374c775ca04c8e79b584e14475   # the version this was tested with
 git clone https://github.com/Ramy888/waybill
 cd waybill
 node build.mjs              # writes dist/<site>/

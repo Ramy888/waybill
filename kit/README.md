@@ -10,7 +10,7 @@ You need [Node 22 or newer](https://nodejs.org) and git. In an empty folder:
 
 ```sh
 git clone https://github.com/cognizant-ai-labs/agentic-web vendor/agentic-web
-git -C vendor/agentic-web checkout 588a6b150af31d513a3a8df1be2349d51eabeb58
+git -C vendor/agentic-web checkout e6dff3da8360aa374c775ca04c8e79b584e14475
 git clone https://github.com/Ramy888/waybill
 cd waybill
 node kit/kit.mjs dev

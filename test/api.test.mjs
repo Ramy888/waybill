@@ -13,7 +13,7 @@ const post = async (origin, route, body) => (await fetch(`${origin}/api/${route}
 
 async function servers(env) {
   const kids = ["prairie", "harborline", "impostor"].map(k => spawn("node", [path.join(here, "../scripts/serve.mjs"), k], { env: { ...process.env, ...env }, stdio: "ignore" }));
-  for (const k of ["prairie", "harborline", "impostor"]) for (let i = 0; i < 80; i++) { try { await fetch(SITES[k].origin + "/agent-manifest.json"); break; } catch { await new Promise(r => setTimeout(r, 100)); } }
+  for (const k of ["prairie", "harborline", "impostor"]) for (let i = 0; i < 80; i++) { try { if ((await fetch(SITES[k].origin + "/agent-manifest.json")).ok) break; } catch {} await new Promise(r => setTimeout(r, 100)); }
   return () => Promise.all(kids.map(c => new Promise(r => { c.once("exit", r); c.kill(); })));
 }
 // What the desk's gate does, minus the browser: quote from the offering site, ask the registered company's site.
