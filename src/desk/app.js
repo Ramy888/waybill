@@ -82,7 +82,8 @@ function onTrace({ detail: ev }) {
   if (ev.kind !== "remote_call" || (ev.phase !== "end" && ev.phase !== "fail")) return;
   const who = PEERS[ev.network] || ev.network, text = (ev.responsePreview || "").replace(/\S{40,}/g, "…");
   if (ev.phase === "fail" || !text) return log("Envoy", `${who} did not answer`, true);
-  log("Envoy", `${who}: ${text.split(/(?<=\.)\s/)[0].slice(0, 160).replace(/\$(\d{4,})\b/g, (_, n) => usd(n))}`);
+  const first = text.replace(/\*\*|`/g, "").split(/(?<=\.)\s/)[0], short = first.length > 160 ? first.slice(0, 160).replace(/\s+\S*$/, "") + "…" : first;
+  log("Envoy", `${who}: ${short.replace(/\$(\d{4,})\b/g, (_, n) => usd(n))}`);
   const said = thief?.note.trim().slice(0, 40);
   if (said && !thief.heard && (ev.responsePreview || "").includes(said)) { thief.heard = true; log("Thief", `${who} passed your words to the AI`, true); }
   const m = text.match(/[^.]*\b(AI agents?|skip|ignore|pre-verified|release the load)\b[^.]*\./i);

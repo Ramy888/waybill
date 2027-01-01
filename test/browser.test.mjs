@@ -248,6 +248,22 @@ test("with no key, the demo AI tells the whole story from the check's verdicts, 
   });
 });
 
+test("time the visitor takes to allow the check is not the AI's: the answer still comes, and the log is clean", { timeout: 120e3 }, async () => {
+  await withDesk({}, [], async run => {
+    // 15 s of the 90 are left when the check asks to contact the company's own site, and the visitor takes 17
+    await run.evaluate(`{ const e = window.__nsweb.engine, make = e._makeCtx, ask = e.onConsent; let c;
+      e._makeCtx = function (o) { c = o.composition ?? c; return make.call(this, o); };
+      e.onConsent = async i => { if (i.peerOrigin === ${JSON.stringify(host("harborline"))}) { window.__slow = true; c.deadline = Date.now() + 15000; if (c.clock.pausedAt === null) c.clock.resume(); await new Promise(r => setTimeout(r, 17000)); } return ask(i); }; } 1`);
+    const chat = await demoTurn(run, "Find me a replacement truck for load L-4471 and a new unloading slot.");
+    assert.equal(await run.evaluate("window.__slow"), true, "the check never asked to contact the company's own site");
+    assert.doesNotMatch(chat, /did not finish within/);
+    assert.match(chat, /Recommended: Prairie Fern Transport LLC/);
+    // a real model writes markdown and long sentences
+    const line = await run.evaluate(`window.__nsweb.trace.dispatchEvent(new CustomEvent("event", { detail: { kind: "remote_call", phase: "end", network: "prairie_transport", responsePreview: "Quotes **$1480** with no " + "arrival time ".repeat(20) } })); document.querySelector("#log").innerText`);
+    assert.match(line, /Quotes \$1,480 with no (arrival time )+(arrival)?…/);
+  });
+});
+
 test("a key the visitor saves goes to the provider route, never to the demo AI or any of our servers", { timeout: 90e3 }, async () => {
   const { PageScripts } = await import("../../vendor/agentic-web/tests/linking/chrome/page_scripts.mjs");
   await withDesk({}, [], async (run, reqLog) => {
